@@ -11,9 +11,9 @@ ok() { local what=$1; shift; "$@" || { echo "CHECK FAILED $F $what"; exit 1; }; 
 both() { local bad=0; "$1" otf & local p=$!; ("$1" ttf) || bad=1; wait $p || bad=1; return $bad; }
 build() { python3 $T/build.py $(src jp) $W/$F.pkl $W/$F.plan.pkl $DST.$1 $W/$F.$1.map; }
 check() { ok "$1 outlines" $W/compare $(src jp) $DST.$1 $W/$F.$1.map $LIGHT 400 650 900; ok "$1 shaping" $W/shape $(src jp) $DST.$1 $W/$F.$1.map 650; }
-# The other renderers must agree with HarfBuzz.  FreeType rounds to 1/64; skrifa rounds unhinted CFF2 outlines down to whole units.
-render() { local r; for r in ft:0.04 fontations:$([ $1 = otf ] && echo 1.01 || echo 0.04); do echo "$1 through ${r%:*}"; [ $r = fontations:1.01 ] && export FLOOR=1
-FUNCS=${r%:*} LIMIT=${r#*:} LD_LIBRARY_PATH=${FREETYPE:+$FREETYPE:}$LD_LIBRARY_PATH ok "$1 ${r%:*}" $W/compare $DST.$1 $DST.$1 all $LIGHT 350 650 900; done; }
+# The other renderers must agree with HarfBuzz.  FreeType rounds to 1/64 of a unit.
+render() { local r; for r in ft fontations; do echo "$1 through $r"
+FUNCS=$r LIMIT=0.04 LD_LIBRARY_PATH=${FREETYPE:+$FREETYPE:}$LD_LIBRARY_PATH ok "$1 $r" $W/compare $DST.$1 $DST.$1 all $LIGHT 350 650 900; done; }
 case $FROM in extract) python3 $T/extract.py $(src jp) $W/$F.pkl;&
 label) python3 $T/labels.py $W/$F.pkl $W/$F.lab.pkl $(for r in jp kr sc tc hk; do src $r; done);&
 parse) python3 $T/parse.py $W/$F.pkl $W/$F.lab.pkl $H/data/ids.txt $W/$F.nodes.pkl;&

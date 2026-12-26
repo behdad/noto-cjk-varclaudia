@@ -2,7 +2,7 @@
 // Set FUNCS to ft or fontations to read B through FreeType or skrifa; A is always read by HarfBuzz itself.  With the same
 // font as A and B, this checks that the renderers agree.  Those two leave out lines of no length, so these are then ignored,
 // and FreeType doesn't read VORG, so vertical origins are not compared.  LIMIT sets the allowed distance, 2.02 by default.
-// With FLOOR=1, A's coordinates are rounded down to whole units, as skrifa does with unhinted CFF2 outlines.  Contours of TrueType fonts run the other way.
+// Contours of TrueType fonts run the other way.
 // If only B is TrueType, its quadratic curves stand for cubic ones, so distances are measured along the curves.
 // MAP: file of native uint32s, the glyph ID in B of every glyph in A.
 // Contours are matched regardless of order and start point; reports the largest point distance per axis.
@@ -22,10 +22,8 @@ static void mv(hb_draw_funcs_t*, void*d, hb_draw_state_t*, float x, float y, voi
 static void ln(hb_draw_funcs_t*, void*d, hb_draw_state_t*, float x, float y, void*) { auto &c = ((O*)d)->back(); c.s += 'l'; c.p.push_back({x, y}); }
 static void cu(hb_draw_funcs_t*, void*d, hb_draw_state_t*, float a, float b, float e, float f, float x, float y, void*) { auto &c = ((O*)d)->back(); c.s += 'c'; c.p.push_back({a, b}); c.p.push_back({e, f}); c.p.push_back({x, y}); }
 static bool strict = true, curves = false;
-static thread_local bool whole = false;
 static O get(hb_font_t *f, hb_draw_funcs_t *df, unsigned g, bool tt) {
   O o; hb_font_draw_glyph(f, g, df, &o); O r; for (auto &c : o) for (auto &p : c.p) p.x /= S, p.y /= S;
-  if (whole) for (auto &c : o) for (auto &p : c.p) p.x = std::floor(p.x + 1e-3f), p.y = std::floor(p.y + 1e-3f);
   for (auto &c : o) { while (c.p.size() > 1 && !c.s.empty()) { P a = c.p[0], b = c.p.back(); if (fabs(a.x - b.x) < .01 && fabs(a.y - b.y) < .01) { c.p.pop_back(); c.shut = true; break; } c.s += 'l'; break; }
     if (tt) { std::reverse(c.s.begin(), c.s.end()); if (c.p.size()) std::reverse(c.p.begin() + 1, c.p.end()); }
     if (c.s.size()) r.push_back(c); }
@@ -62,7 +60,7 @@ int main(int c, char **v) {
   for (int w = 4; w < c; w++) { std::vector<float> e(ng); std::vector<int> adv(ng); std::vector<std::thread> T;
     for (unsigned t = 0; t < nt; t++) T.emplace_back([&, t] { hb_draw_funcs_t *df = hb_draw_funcs_create(); hb_draw_funcs_set_move_to_func(df, mv, 0, 0); hb_draw_funcs_set_line_to_func(df, ln, 0, 0); hb_draw_funcs_set_cubic_to_func(df, cu, 0, 0);
       hb_font_t *f[2]; hb_variation_t va = {HB_TAG('w','g','h','t'), (float)atof(v[w])}; for (int i = 0; i < 2; i++) { f[i] = F[2 * t + i]; hb_font_set_variations(f[i], &va, 1); }
-      for (unsigned g = t; g < ng; g += nt) { whole = getenv("FLOOR"); O a = get(f[0], df, g, tt[0]); whole = false; O b = get(f[1], df, map[g], tt[1]); unsigned h = map[g]; hb_position_t q[4]; hb_font_get_glyph_v_origin(f[0], g, q, q + 1); hb_font_get_glyph_v_origin(f[1], h, q + 2, q + 3);
+      for (unsigned g = t; g < ng; g += nt) { O a = get(f[0], df, g, tt[0]); O b = get(f[1], df, map[g], tt[1]); unsigned h = map[g]; hb_position_t q[4]; hb_font_get_glyph_v_origin(f[0], g, q, q + 1); hb_font_get_glyph_v_origin(f[1], h, q + 2, q + 3);
         adv[g] = hb_font_get_glyph_h_advance(f[0], g) != hb_font_get_glyph_h_advance(f[1], h) || hb_font_get_glyph_v_advance(f[0], g) != hb_font_get_glyph_v_advance(f[1], h) || (vo && (q[0] != q[2] || q[1] != q[3]));
         // rounding can bring a short line just above or below any limit, so try several
         e[g] = 1e9; for (float eps : {0.f, .01f, .03f, .07f, 1.01f}) { if (eps && (strict || e[g] <= lim) || eps > lim) break; e[g] = std::min(e[g], differ(eps ? tidy(a, eps) : a, eps ? tidy(b, eps) : b)); } } });
