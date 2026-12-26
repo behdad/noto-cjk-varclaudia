@@ -55,7 +55,7 @@ Every glyph was checked at four weights in these renderers:
 
 At those weights, all three draw the same outlines to within 0.01 units. For the OTFs, skrifa needs
 [fontations PR 2599](https://github.com/googlefonts/fontations/pull/2599): without it, coordinates are rounded down to
-whole units.
+whole units. The FreeType 2.15.0 release drops the fractions too; the development version keeps them.
 
 The demo page was also tested in a custom Chromium build with
 [CL 9046265](https://chromium-review.googlesource.com/c/chromium/src/+/9046265/1) and the patches it lists, with all four
@@ -69,7 +69,8 @@ by default on Linux, skrifa draws `VARC` glyphs through its automatic hinter. Th
 [fontations PR 2597](https://github.com/googlefonts/fontations/pull/2597): without it, the OTFs lose the kanji that have
 no charstring, 2,503 in Sans and 2,839 in Serif. The TTFs are not affected.
 
-FreeType does not read `VORG`, so its vertical origins differ from the other two, for the original OTF as well.
+FreeType does not read `VORG`, so its vertical origins differ from the other two, for the original OTF as well. For
+glyphs built by `VARC`, it also reports both vertical bearings as 0, so vertical text that relies on them is misplaced.
 
 The Sans fonts take their line metrics from the original OTF (ascender 1160, descender −288). The original Sans TTF has
 1000 and −200 in `hhea`, so lines of text sit differently than with that file.
@@ -202,15 +203,15 @@ This work led to the following changes. The speeds and checks in this document a
 | | [7074](https://github.com/harfbuzz/harfbuzz/pull/7074) | rules out such regions faster in `GVAR` |
 | FreeType | [499](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/499) | the same two changes for `CFF2` as in HarfBuzz |
 | | [500](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/500), [503](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/503) | faster `GVAR` deltas, and less recalculation for the widths of the parts |
-| | [497](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/497) | uses `HMTX` and `VMTX` in fonts with `CFF2` outlines too |
-| | [498](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/498) | supports `FDSelect` format 4, for `CFF2` fonts with more than 65,535 glyphs and several font dictionaries |
+| | [497](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/497) | prefers `HMTX` and `VMTX` to `hmtx` and `vmtx` in fonts without `GLYF` too, if a font has both |
+| | [498](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/498) | supports `FDSelect` format 4, for `CFF2` fonts with more than 65,535 charstrings and several font dictionaries |
 | | [501](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/501), [502](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/502) | fix two bugs in loading version 2 of `avar` |
 | skrifa | [2598](https://github.com/googlefonts/fontations/pull/2598), [2600](https://github.com/googlefonts/fontations/pull/2600) | the same two changes for `CFF2` as in HarfBuzz |
 | | [2601](https://github.com/googlefonts/fontations/pull/2601) | faster `GVAR` deltas |
 | | [2599](https://github.com/googlefonts/fontations/pull/2599) | keeps the fractions of interpolated `CFF2` coordinates, as FreeType does |
 | | [2597](https://github.com/googlefonts/fontations/pull/2597) | gives kanji without a charstring to the automatic hinter |
 
-The changes for speed don't alter any outline. HarfBuzz and FreeType draw VARClaudia correctly without their changes,
+The changes for speed don't alter any outline. HarfBuzz and FreeType draw the same outlines without their changes,
 only more slowly. 497, 498, 501 and 502 make a difference only for other fonts.
 
 ISO/IEC 14496-22:2026 allows `HMTX` and `VMTX` only next to `GLYF`. The OTFs use them with `CFF2`, as
@@ -233,8 +234,8 @@ git clone --depth 1 https://github.com/notofonts/noto-cjk
 ```
 
 Each command builds and checks an OTF and a TTF. The renderer checks need a HarfBuzz built with FreeType and
-Fontations, with the [changes above](#changes-in-the-renderers); without fontations PR 2599, the OTFs fail the check
-through skrifa. Set `FREETYPE` to the folder of a `libfreetype` to use that one instead of the installed one.
+Fontations. The OTFs pass them only with a FreeType newer than 2.15.0 and with fontations PR 2599. Set `FREETYPE` to
+the folder of a `libfreetype` to use that one instead of the installed one.
 
 The fonts go to `fonts/` and intermediate files to `work/` (about 750 MB); git ignores both. To start from a later
 step, name it: `./build.sh Sans build` rebuilds the font from the saved fit. The `choose` step takes 7 to 9 minutes
