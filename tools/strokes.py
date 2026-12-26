@@ -85,7 +85,7 @@ if __name__ == "__main__":
     log("signatures", len(left), "contours outside the parts", sum(map(len, left.values())), "references now", was, "classes", len(jobs))
     n = 0
     with get_context("fork").Pool(nw) as p:
-        for key, models, refs in p.imap_unordered(classjob, sorted(jobs, key=lambda x: -len(x[1])), 1):
+        for key, models, refs in p.imap(classjob, sorted(jobs, key=lambda x: -len(x[1])), 1):
             if models: sm[key] = models
             for g, j, q, k, A, t in refs: strokes[g, j] = ((key, q), k, A, t); n += 1
     log("stroke parts", sum(len(m) for k, m in sm.items() if isinstance(k, tuple)), "in", sum(isinstance(k, tuple) for k in sm), "classes; references", n, "own outlines", sum(map(len, left.values())) - n)

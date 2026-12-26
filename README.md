@@ -125,9 +125,9 @@ So the fonts are the deliverable, and the scripts are the scratchpad they were m
 9. **`tools/layout.py`** sets the order of the glyphs and rebuilds `GSUB` and `GPOS` for it. The glyphs made of parts
    come last, except for a few simple kanji, so `CharStrings`, `LOCA` and `GVAR` end before them: in the OTFs,
    `CharStrings` has entries for only 16,658 of the 76,249 glyphs in Sans and 20,108 of 79,575 in Serif. The Hangul
-   syllables stand before the kanji, so the list of advances in `HMTX` can end after them. The kanji that no layout table
-   mentions stand at the very end, and only they get IDs beyond 64k, so `GSUB` and `GPOS` stay 16-bit. Within each of
-   these three groups, the glyphs follow the order of their characters, which keeps `cmap` small.
+   syllables stand before the kanji, so the list of advances in `HMTX` can end after them. The kanji that no layout
+   table mentions stand at the very end, and only they get IDs beyond 64k, so `GSUB` and `GPOS` stay 16-bit. Within each
+   of these three groups, the glyphs follow the order of their characters, which keeps `cmap` small.
 10. **The checks** compare both files with the original OTF through HarfBuzz: `tools/compare.cc` compares every contour,
     the advances and the vertical origins, and `tools/shape.cc` compares character mapping and about 3.5 million shaping
     results in five languages. `compare` then checks that FreeType and skrifa draw the new fonts as HarfBuzz does. Any
@@ -272,9 +272,9 @@ Fontations, and pass only with the changes above. Set `FREETYPE` to the folder o
 instead of the installed one.
 
 The fonts go to `fonts/` and intermediate files to `work/` (about 1.2 GB for both families); git ignores both. To start
-from a later step, name it: `./build.sh Sans build` rebuilds the font from the saved fit. On a 12-core machine, `choose`
-takes 7 to 9 minutes per family, and `refit` and `assign` take 9 to 21 minutes each while other programs are running.
-`JOBS` sets the number of worker processes for most steps.
+from a later step, name it: `./build.sh Sans build` rebuilds the font from the saved fit. On a 12-core machine, a family
+takes 26 to 27 minutes with all checks while other programs are running: `choose` 8 to 10, `assign` 5 to 7, `refit` 4 to
+5 and `parse` 3 to 4. `JOBS` sets the number of worker processes for most steps.
 
 `./proof.sh` renders the samples above (it also needs ImageMagick), and `./package.sh` repeats the checks and stages
 the release files in `dist/` (it also needs the Python module `brotli`).

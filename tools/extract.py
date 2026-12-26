@@ -40,7 +40,7 @@ if __name__ == "__main__":
     path, dst = sys.argv[1:]
     f = TTFont(path, lazy=True); N = f["maxp"].numGlyphs; n = os.cpu_count(); R = {}
     with Pool(n) as p:
-        for r in p.imap_unordered(work, [(path, range(i, N, n * 8)) for i in range(n * 8)]): R.update(r)
+        for r in p.imap(work, [(path, range(i, N, n * 8)) for i in range(n * 8)]): R.update(r)
     ci = f["CFF2"].cff.topDictIndex[0].CharStrings.charStringsIndex
     o = ci.offsets; size = [o[i + 1] - o[i] for i in range(N)]
     rid = f.getReverseGlyphMap(); subst = []

@@ -69,11 +69,11 @@ if __name__ == "__main__":
     for g in sorted(inpart):
         for j, c in enumerate(G[g]): by[sg(c[0])].append((g, j))
     by = {s: v for s, v in by.items() if len(v) >= 30}
-    with Pool(nw) as p: SM = {s: m for s, m in p.imap_unordered(strokejob, sorted(by.items(), key=lambda x: -len(x[1])), 1) if m}
+    with Pool(nw) as p: SM = {s: m for s, m in p.imap(strokejob, sorted(by.items(), key=lambda x: -len(x[1])), 1) if m}
     BASE = [list(x) for x in LIT]; STROKE = {}
     jobs = [(s, by[s][i:i + CH]) for s in SM for i in range(0, len(by[s]), CH)]
     with Pool(nw) as p:
-        for r in p.imap_unordered(strokeapply, jobs, 1):
+        for r in p.imap(strokeapply, jobs, 1):
             for g, j, c, m, k, A, t in r: BASE[g][j] = c; STROKE[g, j] = (m, k, A, t)
     log("strokes: signatures", len(SM), "models", sum(map(len, SM.values())), "contours", sum(map(len, by.values())), "as components", len(STROKE), "base cost", round(sum(map(sum, BASE))))
     grp = collections.defaultdict(list)
@@ -86,7 +86,7 @@ if __name__ == "__main__":
     jobs += [((c, "", k), v) for (c, k), v in pool.items() if len(v) >= 3]; jobs.sort(key=lambda x: -len(x[1]) * len(x[0][2]))
     log("part groups", len(jobs), "nodes", sum(len(v) for _, v in jobs)); MODELS = []; own = {}
     with Pool(nw) as p:
-        for q, (key, nodes, models, use) in enumerate(p.imap_unordered(partjob, jobs, 1)):
+        for q, (key, nodes, models, use) in enumerate(p.imap(partjob, jobs, 1)):
             b = len(MODELS); MODELS += [(key,) + m for m in models]
             for i, u in zip(nodes, use):
                 if u: own[i] = [(c, b + m, k, A, t, rc) for c, m, k, A, t, rc in u]
