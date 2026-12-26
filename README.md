@@ -3,15 +3,15 @@
 Compact versions of the variable [Noto Sans CJK and Noto Serif CJK](https://github.com/notofonts/noto-cjk)
 fonts, built with the `VARC` (variable composites) table of ISO/IEC 14496-22:2026.
 
-The original fonts store every kanji as a full outline. These store about 2,100 shared parts, mostly radicals
-such as 氵 or 木, and describe each kanji as a few adjusted parts placed next to each other.
+The original fonts store every kanji as a full outline. These store about 2,500 shared parts, radicals such
+as 氵 or 木 and single strokes, and describe each kanji as a few adjusted parts placed next to each other.
 
 | | Original | VARClaudia | | Original WOFF2 | VARClaudia WOFF2 | |
 |---|---:|---:|---:|---:|---:|---:|
-| Noto Sans CJK JP, OTF | 30,766,960 | 15,390,344 | 50.0% | 13,502,912 | 9,464,488 | 70.1% |
-| Noto Sans CJK JP, TTF | 36,174,296 | 17,469,932 | 48.3% | 14,266,772 | 10,176,052 | 71.3% |
-| Noto Serif CJK JP, OTF | 55,409,748 | 21,313,112 | 38.5% | 19,762,528 | 12,396,684 | 62.7% |
-| Noto Serif CJK JP, TTF | 59,929,612 | 22,198,464 | 37.0% | 21,615,080 | 13,145,056 | 60.8% |
+| Noto Sans CJK JP, OTF | 30,766,960 | 13,723,048 | 44.6% | 13,502,912 | 8,559,576 | 63.4% |
+| Noto Sans CJK JP, TTF | 36,174,296 | 15,446,444 | 42.7% | 14,266,772 | 9,107,256 | 63.8% |
+| Noto Serif CJK JP, OTF | 55,409,748 | 18,772,644 | 33.9% | 19,762,528 | 11,063,724 | 56.0% |
+| Noto Serif CJK JP, TTF | 59,929,612 | 19,830,420 | 33.1% | 21,615,080 | 11,728,448 | 54.3% |
 
 Sizes are in bytes. The OTF and the TTF have the same shapes; **the TTF is the better choice**, because it is
 much [faster to draw](#speed).
@@ -58,7 +58,7 @@ from white to black. Between the original OTF and TTF it is 0.0003%.
 The fonts have no hinting of their own: no `CFF2` stem hints and no TrueType instructions. Where hinting is on, as it is
 by default on Linux, skrifa draws `VARC` glyphs through its automatic hinter. That needs
 [fontations PR 2597](https://github.com/googlefonts/fontations/pull/2597): without it, the OTFs lose the kanji that have
-no charstring, 2,151 in Sans and 2,179 in Serif. The TTFs are not affected.
+no charstring, 2,503 in Sans and 2,839 in Serif. The TTFs are not affected.
 
 FreeType does not read `VORG`, so its vertical origins differ from the other two, for the original OTF as well.
 
@@ -90,13 +90,21 @@ So the fonts are the deliverable, and the scripts are the scratchpad they were m
    deform it, found with a weighted SVD of all its occurrences. Light and bold are fitted together, so a kanji needs
    no variation data of its own. Fitting minimizes the *largest* error rather than the average one. Parts that would
    need more than 16 axes are split into pieces. For each glyph, the script then picks the cheapest combination of
-   parts, single strokes and leftover original contours, and drops parts that don't pay for themselves.
-5. **`tools/build.py`** writes the font. The deformations become 16 hidden axes, `C000` to `C015`, which all parts
+   parts, single strokes and leftover original contours, and drops parts that don't pay for themselves. The prices
+   are real bytes: those of a reference in `VARC` and of an outline in `CFF2`.
+5. **`tools/strokes.py`** fits the single strokes a second time. `choose.py` needs a price for every contour before it
+   picks the parts, so it fits its stroke parts per kind of contour, over the whole font. The strokes that end up
+   outside the parts are a narrower set: dots, sweeps and bars of every direction and length. The script sorts them
+   into classes with the hand-made table `data/stroke-classes.tsv`: sweeps and dots by direction and length, bars by
+   thickness and length, corner shapes by the way they turn, boxes by width and height. Each class gets stroke parts
+   of its own, fitted with the same code and the same limit. A reference to a single stroke then takes 18.0 bytes on
+   average in Sans and 17.6 in Serif, and 1.1% and 1.4% of the contours keep an outline of their own.
+6. **`tools/build.py`** writes the font. The deformations become 16 hidden axes, `C000` to `C015`, which all parts
    share; the parts are ordinary variable glyphs, stored in `CFF2` in the OTF, and as cubic and quadratic
    curves in `GLYF` and `GVAR` in the TTF. It then renumbers the glyphs: special ones first, then
    the parts, so that references to them fit in two bytes, then kanji by character, which keeps `cmap` small. Only
    kanji that no layout table mentions get glyph IDs beyond 64k, so `GSUB` and `GPOS` stay 16-bit.
-6. **The checks** compare the result with the original through HarfBuzz: `tools/compare.cc` compares every contour
+7. **The checks** compare the result with the original through HarfBuzz: `tools/compare.cc` compares every contour
    and all metrics, and `tools/shape.cc` compares character mapping and about 3.5 million shaping results in five
    languages. `compare` then checks that FreeType and skrifa draw the new fonts as HarfBuzz does. Any difference above
    the limit fails the build. `tools/bounds.py` checks the bounding boxes and side bearings of the TTFs.
@@ -104,13 +112,13 @@ So the fonts are the deliverable, and the scripts are the scratchpad they were m
 ## `CFF2` or `GLYF`
 
 A part has about 50 variation regions: up to 16 axes, each in two directions, alone and combined with the weight. A
-kanji uses only some of them, on average about 10 axes per part.
+kanji uses only some of them, on average 8 to 9 axes per part.
 
 - In `CFF2`, a glyph lists the deltas of all regions before each `blend` operator, so a renderer has to read them all,
-  even those multiplied by zero. Drawing all Sans glyphs means reading 538 million numbers, against 22 million in the
-  original; about 60% of them have no effect.
+  even those multiplied by zero. Drawing all Sans glyphs means reading 546 million numbers, against 22 million in the
+  original; about 63% of them have no effect.
 - In `GVAR`, each region's deltas are a separate block with a known size, so a renderer skips the ones it doesn't need.
-- `CFF2` is smaller, by 2.1 MB for Sans and 0.9 MB for Serif: each region costs 4 bytes per glyph in `GVAR`, points
+- `CFF2` is smaller, by 1.7 MB for Sans and 1.1 MB for Serif: each region costs 4 bytes per glyph in `GVAR`, points
   take a flag byte in `GLYF`, and there are two offset tables instead of one.
 
 Other findings:
@@ -190,9 +198,9 @@ git clone --depth 1 https://github.com/notofonts/noto-cjk
 Each command builds and checks an OTF and a TTF. The renderer checks need a HarfBuzz built with FreeType and
 Fontations; set `FREETYPE` to the folder of a `libfreetype` to use that one instead of the installed one.
 
-The fonts go to `fonts/` and intermediate files to `work/` (about 600 MB); git ignores both. To start from a later
+The fonts go to `fonts/` and intermediate files to `work/` (about 750 MB); git ignores both. To start from a later
 step, name it: `./build.sh Sans build` rebuilds the font from the saved fit. The `choose` step takes several
-minutes on a 24-core machine; the others are much faster.
+minutes on a 24-core machine; the others are much faster. `JOBS` sets the number of worker processes.
 
 `./proof.sh` renders the samples above (it also needs ImageMagick), and `./package.sh` repeats the checks and stages
 the release files in `dist/`.
@@ -206,11 +214,14 @@ the release files in `dist/`.
 - `data/contour-order-notes.tsv`: notes from looking at those orders by eye, including cases where `parse.py` splits
   a character wrongly. `orders.py` merges them into the table. So far these cover 144 rows, for the most common Sans
   parts; Serif has no table yet.
+- `data/stroke-classes.tsv`: the classes into which `tools/strokes.py` sorts the single strokes, for both families.
+  Written by hand after looking at the strokes that are left outside the parts.
 
 ## Status
 
-- Sans is still short of the 40% size target. The most promising step is better splitting: 25,284 Sans glyphs still
-  carry some outline of their own, and many references are to single strokes.
+- Sans is still short of the 40% size target. `VARC` is two thirds of the Sans OTF; 62% of its references are to
+  single strokes, and 6,282 Sans glyphs still carry some outline of their own.
+- The parts are chosen before the single strokes are fitted a second time, so against stroke prices that are too high.
 - The parts were chosen by their size in `CFF2`; choosing them separately for the TTF could make it smaller.
 
 ## Licenses
