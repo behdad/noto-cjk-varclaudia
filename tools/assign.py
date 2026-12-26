@@ -71,7 +71,7 @@ def cover(loose):
         J[s] = ks, M, who, X, own
     STRUCT = set(J); seen = {(g, frozenset(js)) for _, _, who, _, _ in J.values() for g, js in who}; T = [(g, [js for js in v if (g, frozenset(js)) not in seen]) for g, v in TREES.items()]; now = {(g, j) for g, js in seen for j in js}
     with pool() as p:
-        for r in p.imap_unordered(nodes, [T[i:i + 300] for i in range(0, len(T), 300)]):
+        for r in p.imap(nodes, [T[i:i + 300] for i in range(0, len(T), 300)]):
             for s, (w, x) in r.items(): J[s][2].extend(w); J[s][3].append(x); J[s][4].extend([-1] * len(w))
     J = {s: (ks, M, who, np.concatenate(X), np.array(own)) for s, (ks, M, who, X, own) in J.items()}; n = {s: len(j[2]) for s, j in J.items()}; C = {s: np.empty((n[s], len(j[1])), np.float32) for s, j in J.items()}
     with pool() as p:

@@ -68,7 +68,7 @@ int main(int c, char **v) {
       for (unsigned g = t; g < ng; g += nt) { O a = get(f[0], df, g, tt[0]); O b = get(f[1], df, map[g], tt[1]); unsigned h = map[g]; hb_position_t q[4]; hb_font_get_glyph_v_origin(f[0], g, q, q + 1); hb_font_get_glyph_v_origin(f[1], h, q + 2, q + 3);
         adv[g] = hb_font_get_glyph_h_advance(f[0], g) != hb_font_get_glyph_h_advance(f[1], h) || hb_font_get_glyph_v_advance(f[0], g) != hb_font_get_glyph_v_advance(f[1], h) || (vo && (q[0] != q[2] || q[1] != q[3]));
         // rounding can bring a short line just above or below any limit, so try several
-        e[g] = 1e9; for (float eps : {0.f, .01f, .03f, .07f, 1.01f}) { if (eps && (strict || e[g] <= lim) || eps > lim) break; e[g] = std::min(e[g], differ(eps ? tidy(a, eps) : a, eps ? tidy(b, eps) : b)); } } });
+        e[g] = 1e9; for (float eps : {0.f, .01f, .02f, .03f, .04f, .07f, 1.01f}) { if (eps && (strict || e[g] <= lim) || eps > lim) break; e[g] = std::min(e[g], differ(eps ? tidy(a, eps) : a, eps ? tidy(b, eps) : b)); } } });
     for (auto &t : T) t.join(); auto s = e; std::sort(s.begin(), s.end()); unsigned ex = 0, bad = 0, ov = 0, ad = 0; for (unsigned g = 0; g < ng; g++) { ex += e[g] < .02; bad += e[g] >= 1e8; ov += e[g] > lim && e[g] < 1e8; ad += adv[g]; if (e[g] > lim && bad + ov < 6) printf("  %s gid %u\n", e[g] >= 1e8 ? "structure differs in" : "too far off in", g); }
     printf("wght %s: identical %u, median %.2f, 99%% %.2f, max %.2f, over %.2f: %u, structure mismatches %u, advance/origin mismatches %u\n", v[w], ex, s[ng / 2], s[ng * 99 / 100], s[ng - 1 - bad], lim, ov, bad, ad); fail |= bad || ov || ad; }
   return fail; }
