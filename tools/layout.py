@@ -56,7 +56,7 @@ def regional(f, zone, rank):
     uses = collections.Counter(g for j in src for g in {m[j] for m in maps if j in m}); size = collections.Counter(tuple(j in m for m in maps) for j in src); key = {}; one = multi(dict); two = [{} for _ in maps]
     for j in src:
         to = [m.get(j) for m in maps]; forms = list(dict.fromkeys(g for g in to if g)); langs = tuple(g is not None for g in to); k = sum(langs)
-        via = next((g for g in forms if g not in rank and uses[g] == 1 and (len(forms) == 1 or g not in seen)), None) if 4 * size[langs] * (k - 1) > 1000 else None      # bytes saved: each lookup costs time
+        via = next((g for g in forms if g not in rank and uses[g] == 1 and (len(forms) == 1 or g not in seen)), None) if 4 * size[langs] * (k - 1) > 7000 else None      # bytes saved: each lookup costs time
         if via: one[langs][j] = via
         for m, g in zip(two, to):
             if g and g != via: m[via or j] = g
