@@ -83,9 +83,9 @@ def refcost(words, byts):
     each size of value, translation 4.  Used while fitting; the choices are made with refbytes()."""
     return 1 + 2 + (1 if words + byts else 0) + (1 + 2 * words if words else 0) + (1 + byts if byts else 0) + 4
 
-def refbytes(A, t=(1, 1)):
-    """the bytes of a reference in VARC, for its axis values and its translation"""
-    return 7 - 2 * ((not t[0]) + (not t[1])) + (1 + len(TupleVariation.compileDeltaValues_([int(a) for a in A], optimizeSize=True)) if len(A) else 0)
+def refbytes(A, t=(1, 1), index=1):
+    """the bytes of a reference in VARC, for its axis values, its translation, and the bytes of the index of its axis list"""
+    return 7 - 2 * ((not t[0]) + (not t[1])) + (index + len(TupleVariation.compileDeltaValues_([int(a) for a in A], optimizeSize=True)) if len(A) else 0)
 
 def proj(X):
     Q = X.reshape(len(X), -1, 2).astype(float); return (Q - Q.mean(1, keepdims=True)).reshape(len(X), -1)

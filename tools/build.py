@@ -90,7 +90,7 @@ class Regions:
 
 def component(m, RG):
     """signatures, rows and region ids of a part; see charstring()"""
-    sigs, c, Dp, Dn, P, _ = m; n = len(c) // 4; sp = lambda v: (v[:2 * n].reshape(n, 2), v[2 * n:].reshape(n, 2)); L, H = sp(np.asarray(c, int)); rows = [L, H - L]; ids = [RG.region(("w",))]
+    sigs, c, Dp, Dn, P = m[:5]; n = len(c) // 4; sp = lambda v: (v[:2 * n].reshape(n, 2), v[2 * n:].reshape(n, 2)); L, H = sp(np.asarray(c, int)); rows = [L, H - L]; ids = [RG.region(("w",))]
     for j, p in enumerate(P):
         for D, s in ((Dp[j], 1), (Dn[j], -1)):
             l, h = sp(np.asarray(D, int))
@@ -171,20 +171,12 @@ if __name__ == "__main__":
     src, gl, plan, dst, mapfile = sys.argv[1:6]
     D = pickle.load(open(gl, "rb")); G, ORIG = D["glyphs"], D["bytes"]; PL = pickle.load(open(plan, "rb")); log("loaded")
     f = TTFont(src, lazy=True, recalcBBoxes=False, recalcTimestamp=False); f.cfg[OPTIMIZE_FONT_SPEED] = "speed" in sys.argv[6:]; order = list(f.getGlyphOrder()); NG = len(order)
-    gids = {}; comps = []; outline = [None] * NG; TTF = dst.endswith(".ttf"); records = {}; cs = {}; RG = Regions(); stat = collections.Counter(); models = PL["models"]; sm = PL["smodels"]
+    gids = {}; comps = []; outline = [None] * NG; TTF = dst.endswith(".ttf"); records = {}; cs = {}; RG = Regions(); stat = collections.Counter(); parts = PL["parts"]; size = {l: 1 + (i > 127) for i, l in enumerate(PL["lists"])}; axes = {l: [j for j in range(NAX) if l >> j & 1] for l in (0, *size)}
     def gid(key):
-        if key not in gids: gids[key] = NG + len(comps); outline.append(component(models[key] [1:] if isinstance(key, int) else sm[key[0]][key[1]], RG)); sigs, M, ids = outline[-1]; comps.append(charstring(sigs, M, RG.vs(ids)))
+        if key not in gids: gids[key] = NG + len(comps); outline.append(component(parts[key], RG)); sigs, M, ids = outline[-1]; comps.append(charstring(sigs, M, RG.vs(ids)))
         return gids[key]
-    est = 0
-    for g, pl in PL["plan"].items():
-        cov = set(); use = []
-        for u in pl: cov |= set(u[0]); use.append((u[1], u[2], u[3], u[4], refbytes(u[3][:u[2]], u[4]), u[0]))
-        rest = []
-        for j in range(len(G[g])):
-            if j in cov: continue
-            s = PL["strokes"].get((g, j))
-            if s: use.append((s[0], s[1], s[2], s[3], refbytes(s[2][:s[1]], s[3]), (j,)))
-            else: rest.append(j)
+    for g, pl in PL["uses"].items():
+        cov = {j for u in pl for j in u[0]}; use = [(key, l, A, t, refbytes([A[j] for j in axes[l]], t, size.get(l, 0)), js) for js, key, l, A, t in ((*u[:3], u[3] + [0] * (NAX - len(u[3])), u[4]) for u in pl)]; rest = [j for j in range(len(G[g])) if j not in cov]
         lit = charstring(*literal([G[g][j] for j in rest])[:2], 0) if rest else b""
         if not use or sum(u[4] for u in use) + (3 if rest else 0) + 3 + len(lit) >= ORIG[g]: stat["kept"] += 1; continue      # real bytes: references, the one to its own outline, the offset, the outline; the same choice for both formats
         if rest: outline[g] = literal([G[g][j] for j in rest])
@@ -210,20 +202,20 @@ if __name__ == "__main__":
         if "cubic" not in sys.argv[6:]:
             uses = collections.defaultdict(list)
             for g, (use, _) in records.items():
-                for u in use: uses[gid(u[0])].append((g, u[1], u[2], u[3], u[5]))
+                for u in use: uses[gid(u[0])].append((g, len(u[2]), u[2], u[3], u[5]))
             outline = quad.convert(outline, list(RG.idx), uses, G, 2, 1)
         enc, shared = glyf.encode_all([outline[g] and outline[g] + (HW.get(g, 0), VO.get(g, 0)) for g in new], AXES, RG.tents(), "iup" in sys.argv[6:]); shapes = glyf.tables(enc, AXES, shared)
     # VARC
     v = ot.VARC(); v.Version = 0x00010000; v.Coverage = ot.Coverage(); go = sorted(records, key=back.get); v.Coverage.glyphs = [order[g] for g in go]; v.MultiVarStore = None; v.ConditionList = None
     v.AxisIndicesList = ot.AxisIndicesList(); lists = collections.Counter(u[1] for r, _ in records.values() for u in r if u[1]); rank = {k: i for i, (k, _) in enumerate(lists.most_common())}
-    v.AxisIndicesList.Item = [list(range(1, k + 1)) for k in rank]; v.VarCompositeGlyphs = ot.VarCompositeGlyphs(); R = v.VarCompositeGlyphs.VarCompositeGlyph = []
+    v.AxisIndicesList.Item = [[j + 1 for j in axes[k]] for k in rank]; v.VarCompositeGlyphs = ot.VarCompositeGlyphs(); R = v.VarCompositeGlyphs.VarCompositeGlyph = []
     for g in go:
         L = []; use, own = records[g]
-        for key, k, A, t, _, _ in use:
+        for key, l, A, t, _, _ in use:
             c = ot.VarComponent(); c.glyphName = names[gid(key) - NG]; c.flags = 0
             if t[0]: c.flags |= F.HAVE_TRANSLATE_X; c.transform.translateX = t[0]
             if t[1]: c.flags |= F.HAVE_TRANSLATE_Y; c.transform.translateY = t[1]
-            if k: c.axisIndicesIndex = rank[k]; c.axisValues = tuple(a / 16384 for a in A[:k])
+            if l: c.axisIndicesIndex = rank[l]; c.axisValues = tuple(A[j] / 16384 for j in axes[l])
             L.append(c)
         if own: c = ot.VarComponent(); c.glyphName = order[g]; c.flags = 0; L.append(c)
         R.append(ot.VarCompositeGlyph(L))
@@ -250,7 +242,7 @@ if __name__ == "__main__":
         for st in lk.SubTable:
             st = getattr(st, "ExtSubTable", st)
             if isinstance(st, ot.SinglePos) and st.Format == 2 and st.ValueFormat == 0: st.Format = 1; st.Value = None; vars(st).pop("ValueCount", None)
-    parts = set(names); reorderGlyphs(h, [n for n in full if n not in parts]); h.setGlyphOrder(full); widen(h)
+    hidden = set(names); reorderGlyphs(h, [n for n in full if n not in hidden]); h.setGlyphOrder(full); widen(h)
     for t in ("HVAR", "VVAR"):
         for x in vars(h[t].table).values():
             if isinstance(x, ot.VarIdxMap): x.mapping.update((n, 0) for n in names)
