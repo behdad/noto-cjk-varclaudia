@@ -1,12 +1,13 @@
 """GLYF, GVAR and LOCA tables from integer outlines; used by build.py.
 
-An outline is (signatures, M, regions): one signature per contour ("l" line, "c" cubic), and for all points of all
+An outline is (signatures, M, regions): one signature per contour ("l" line, "c" cubic, "q" quadratic), and for all points of all
 contours M[0] the default positions and M[1:] the deltas of each region.  Contours are cyclic and start on-curve, so
-each "l" is one point and each "c" two cubic off-curve points and one on-curve point.
+each "l" is one point, each "c" two cubic off-curve points and one on-curve point, and each "q" one off and one on.
 Contours are reversed, because TrueType fills to the right of the path and CFF2 to the left.
 Renderers move an outline by xMin minus the left side bearing, so the caller must use the returned bounds for HMTX."""
 import struct, collections, itertools, numpy as np
 from multiprocessing import Pool
+from quad import LEN
 from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphCoordinates, flagOnCurve, flagCubic
 from fontTools.ttLib.tables._g_v_a_r import compileGlyph_
 from fontTools.ttLib.tables.TupleVariation import TupleVariation
@@ -17,9 +18,10 @@ NONE = Encoded(b"", b"", 0, 0, 0, 0)
 def pointflags(sigs):
     out = []
     for s in sigs:
-        n = sum(1 if x == "l" else 3 for x in s); fl = [flagOnCurve] * n; k = 1
+        n = sum(LEN[x] for x in s); fl = [flagOnCurve] * n; k = 1
         for x in s:
             if x == "l": k += 1
+            elif x == "q": fl[k] = 0; k += 2
             else: fl[k % n] = fl[(k + 1) % n] = flagCubic; k += 3
         assert fl[0] == flagOnCurve; out.append(fl)
     return out

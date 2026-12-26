@@ -1,8 +1,9 @@
 """Write the VARC font, with CFF2 outlines if OUT ends in .otf, or cubic GLYF outlines if it ends in .ttf.
-usage: build.py ORIGINAL.otf GLYPHS.pkl PLAN.pkl OUT MAP [speed] [iup]
+usage: build.py ORIGINAL.otf GLYPHS.pkl PLAN.pkl OUT MAP [speed] [iup] [cubic]
 MAP receives the new glyph ID of every original glyph, as native uint32s, for the checkers.
 speed: compile with fontTools' OPTIMIZE_FONT_SPEED, which writes one run of axis values per component.
 iup: leave out GVAR deltas that follow from their neighbours: 1-2% smaller, but 13-34% slower to draw.
+cubic: use no quadratic curves in GLYF.
 
 Glyph order: .notdef; glyphs with varying or unusual metrics; other glyphs not 1000 wide; parts; 1000-wide
 glyphs without a character; the rest by character; and last, by character, composites that no layout table
@@ -13,7 +14,7 @@ from fontTools.ttLib.tables import otTables as ot, _f_v_a_r
 from fontTools.misc.psCharStrings import T2CharString
 from fontTools.cffLib import FontDict, PrivateDict
 from fit import rot, refcost
-import glyf
+import glyf, quad
 T0 = time.time()
 def log(*a): print("[%4.0fs]" % (time.time() - T0), *a, flush=True)
 NAX = 16; AXES = ["wght"] + ["C%03d" % i for i in range(NAX)]; F = ot.VarComponentFlags
@@ -177,12 +178,12 @@ if __name__ == "__main__":
     est = 0
     for g, pl in PL["plan"].items():
         cov = set(); use = []
-        for u in pl: cov |= set(u[0]); use.append((u[1], u[2], u[3], u[4], u[5]))
+        for u in pl: cov |= set(u[0]); use.append((u[1], u[2], u[3], u[4], u[5], u[0]))
         rest = []
         for j in range(len(G[g])):
             if j in cov: continue
             s = PL["strokes"].get((g, j))
-            if s: wd = 0; use.append((s[0], s[1], s[2], s[3], 9 + s[1]))
+            if s: wd = 0; use.append((s[0], s[1], s[2], s[3], 9 + s[1], (j,)))
             else: rest.append(j)
         lit = charstring(*literal([G[g][j] for j in rest])[:2], 0) if rest else b""
         if not use or sum(u[4] for u in use) + len(lit) + 6 + (4 if rest else 0) >= ORIG[g]: stat["kept"] += 1; continue      # the same choice for both formats
@@ -206,6 +207,11 @@ if __name__ == "__main__":
     if TTF:
         for g in range(NG):
             if g not in records and G[g]: outline[g] = literal(G[g])
+        if "cubic" not in sys.argv[6:]:
+            uses = collections.defaultdict(list)
+            for g, (use, _) in records.items():
+                for u in use: uses[gid(u[0])].append((g, u[1], u[2], u[3], u[5]))
+            outline = quad.convert(outline, list(RG.idx), uses, G, 2, 1)
         enc, shared = glyf.encode_all([outline[g] and outline[g] + (HW.get(g, 0), VO.get(g, 0)) for g in new], AXES, RG.tents(), "iup" in sys.argv[6:]); shapes = glyf.tables(enc, AXES, shared)
     # VARC
     v = ot.VARC(); v.Version = 0x00010000; v.Coverage = ot.Coverage(); go = sorted(records, key=back.get); v.Coverage.glyphs = [order[g] for g in go]; v.MultiVarStore = None; v.ConditionList = None
@@ -213,7 +219,7 @@ if __name__ == "__main__":
     v.AxisIndicesList.Item = [list(range(1, k + 1)) for k in rank]; v.VarCompositeGlyphs = ot.VarCompositeGlyphs(); R = v.VarCompositeGlyphs.VarCompositeGlyph = []
     for g in go:
         L = []; use, own = records[g]
-        for key, k, A, t, _ in use:
+        for key, k, A, t, _, _ in use:
             c = ot.VarComponent(); c.glyphName = names[gid(key) - NG]; c.flags = 0
             if t[0]: c.flags |= F.HAVE_TRANSLATE_X; c.transform.translateX = t[0]
             if t[1]: c.flags |= F.HAVE_TRANSLATE_Y; c.transform.translateY = t[1]
