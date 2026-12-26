@@ -2,7 +2,7 @@
 usage: build.py ORIGINAL.otf GLYPHS.pkl PLAN.pkl OUT MAP [speed] [iup] [cubic]
 MAP receives the new glyph ID of every original glyph, as native uint32s, for the checkers.
 speed: compile with fontTools' OPTIMIZE_FONT_SPEED, which writes one run of axis values per component.
-iup: leave out GVAR deltas that follow from their neighbours: 1-2% smaller, but 13-34% slower to draw.
+iup: leave out GVAR deltas that follow from their neighbours: 1-2% smaller, but 22-40% slower to draw.
 cubic: use no quadratic curves in GLYF.
 
 Glyph order: .notdef; glyphs with varying or unusual metrics; other glyphs not 1000 wide; parts; 1000-wide

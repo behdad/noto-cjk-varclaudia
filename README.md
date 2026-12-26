@@ -4,7 +4,8 @@ Compact versions of the variable [Noto Sans CJK and Noto Serif CJK](https://gith
 fonts, built with the `VARC` (variable composites) table of ISO/IEC 14496-22:2026.
 
 The original fonts store every kanji as a full outline. These store about 2,500 shared parts, radicals such
-as 氵 or 木 and single strokes, and describe each kanji as a few adjusted parts placed next to each other.
+as 氵 or 木 and single strokes, and describe each kanji as adjusted parts placed next to each other, on average 9 in
+Sans and 11 in Serif.
 
 | | Original | VARClaudia | | Original WOFF2 | VARClaudia WOFF2 | |
 |---|---:|---:|---:|---:|---:|---:|
@@ -13,8 +14,11 @@ as 氵 or 木 and single strokes, and describe each kanji as a few adjusted part
 | Noto Serif CJK JP, OTF | 55,409,748 | 18,772,644 | 33.9% | 19,762,528 | 11,063,724 | 56.0% |
 | Noto Serif CJK JP, TTF | 59,929,612 | 19,830,420 | 33.1% | 21,615,080 | 11,728,448 | 54.3% |
 
-Sizes are in bytes. The OTF and the TTF have the same shapes; **the TTF is the better choice**, because it is
-much [faster to draw](#speed).
+Sizes are in bytes. **The price is speed:** the OTFs take 6 to 10 times as long to draw as the original OTFs, and the
+TTFs 5 to 7 times as long as the original TTFs ([details](#speed)).
+
+The OTF and the TTF have the same shapes. **The TTF is the better choice**, because it draws about twice as fast as the
+OTF.
 
 **[Try them in the browser](https://behdad.github.io/noto-cjk-varclaudia/)** (needs a custom Chromium build, see below; others
 show images) or [download the fonts](https://github.com/behdad/noto-cjk-varclaudia/releases/latest).
@@ -47,13 +51,18 @@ Every glyph was checked at four weights in these renderers:
 |---|---|---|
 | HarfBuzz 15.2 | yes | yes |
 | FreeType 2.15 (development version) | yes | yes |
-| skrifa 0.50, used by Chrome | yes, but rounds coordinates down to whole units | yes |
+| skrifa 0.50 (development version), used by Chrome | yes | yes |
+
+At those weights, all three draw the same outlines to within 0.01 units. For the OTFs, skrifa needs
+[fontations PR 2599](https://github.com/googlefonts/fontations/pull/2599): without it, coordinates are rounded down to
+whole units.
 
 The demo page was also tested in a custom Chromium build with
 [CL 9046265](https://chromium-review.googlesource.com/c/chromium/src/+/9046265/1) and the patches it lists, with all four
 WOFF2 files. Stock browsers reject the fonts. In that build, without hinting, a page of 1,000 characters at weight 250
 was compared with the same page in the original font: at most 0.0006% of the pixels differ by more than half the range
-from white to black. Between the original OTF and TTF it is 0.0003%.
+from white to black. The original OTF and TTF differ from each other by as much. The original Sans TTF was moved by one
+pixel for this, because its line metrics differ (see below).
 
 The fonts have no hinting of their own: no `CFF2` stem hints and no TrueType instructions. Where hinting is on, as it is
 by default on Linux, skrifa draws `VARC` glyphs through its automatic hinter. That needs
@@ -112,11 +121,11 @@ So the fonts are the deliverable, and the scripts are the scratchpad they were m
 ## `CFF2` or `GLYF`
 
 A part has about 50 variation regions: up to 16 axes, each in two directions, alone and combined with the weight. A
-kanji uses only some of them, on average 8 to 9 axes per part.
+kanji uses only some of them, on average 8.6 axes per part in Sans and 8.0 in Serif.
 
 - In `CFF2`, a glyph lists the deltas of all regions before each `blend` operator, so a renderer has to read them all,
   even those multiplied by zero. Drawing all Sans glyphs means reading 546 million numbers, against 22 million in the
-  original; about 63% of them have no effect.
+  original; about 64% of them have no effect.
 - In `GVAR`, each region's deltas are a separate block with a known size, so a renderer skips the ones it doesn't need.
 - `CFF2` is smaller, by 1.7 MB for Sans and 1.1 MB for Serif: each region costs 4 bytes per glyph in `GVAR`, points
   take a flag byte in `GLYF`, and there are two offset tables instead of one.
@@ -125,15 +134,17 @@ Other findings:
 
 - `GLYF` can mix cubic and quadratic curves. `tools/quad.py` replaces a cubic by one quadratic wherever all uses stay
   within the limits: 2 units, or 1 for outlines that are not split into parts. It fits the control point to the error
-  that is left in each use. This saves 0.4% for Sans and 3.0% for Serif, at the same speed. In the parts, 12% and 33% of
+  that is left in each use. This saves 0.3% for Sans and 2.5% for Serif, at the same speed. In the parts, 11% and 32% of
   the cubics qualify. Limits of 2.5 or 3 units would drop only 1–4% more of the parts' data.
-- Tighter region lists would not help `CFF2` much. Each part already lists only the regions it uses. Of its deltas, 18%
-  (Sans) and 34% (Serif) are zero, but one list per contour would save less than 1% of them, because nearly every region
-  moves every contour. Even one list per number, without counting the lists, would save 0.1 and 0.6 MB, and 17% and 32%
-  of the numbers read. The rest of the waste is in axes that a kanji leaves at zero, which only skipping can avoid.
-- Leaving out `GVAR` deltas that can be interpolated from their neighbours saves 1–2% (at most 1.4% in WOFF2) but makes drawing 13–34% slower.
-  The fonts contain all deltas; `iup` as an argument of `tools/build.py` makes the smaller version.
-- fontTools' `OPTIMIZE_FONT_SPEED` does not make the OTF faster, and makes the Sans OTF 15% larger. It is off.
+- Tighter region lists would not help `CFF2` much. Each part already lists only the regions it uses. Of its deltas, 17%
+  (Sans) and 31% (Serif) are zero, but one list per contour would save less than 1% of them, because nearly every region
+  moves every contour, and the lists would take more bytes than that. Even one list per number, without counting the
+  lists, would save 0.1 and 0.6 MB, and 19% and 32% of the numbers read. The rest of the waste is in axes that a kanji
+  leaves at zero, which only skipping can avoid.
+- Leaving out `GVAR` deltas that can be interpolated from their neighbours saves 2.3% for Sans and 0.8% for Serif (1.5%
+  and 0.1% in WOFF2), but makes drawing 22–40% slower. The fonts contain all deltas; `iup` as an argument of
+  `tools/build.py` makes the smaller version.
+- fontTools' `OPTIMIZE_FONT_SPEED` makes the OTFs 7–8% larger and changes the drawing time by less than 1%. It is off.
 - The TTFs keep `VORG`, which HarfBuzz and skrifa use for TrueType outlines too.
 
 ## Speed
@@ -142,42 +153,67 @@ Time to draw every glyph once at weight 400, without rasterizing, in millisecond
 
 | | | Original OTF | VARClaudia OTF | | Original TTF | VARClaudia TTF | |
 |---|---|---:|---:|---:|---:|---:|---:|
-| Sans | HarfBuzz | 91 | 970 | 10.7× | 71 | 655 | 9.3× |
-| | FreeType | 321 | 2,775 | 8.6× | 148 | 1,137 | 7.7× |
-| | skrifa | 177 | 3,260 | 18.4× | 118 | 923 | 7.8× |
-| Serif | HarfBuzz | 166 | 1,380 | 8.3× | 105 | 846 | 8.1× |
-| | FreeType | 497 | 4,183 | 8.4× | 226 | 1,485 | 6.6× |
-| | skrifa | 332 | 5,149 | 15.5× | 178 | 1,178 | 6.6× |
+| Sans | HarfBuzz | 98 | 944 | 9.7× | 71 | 496 | 7.0× |
+| | FreeType | 261 | 1,551 | 5.9× | 130 | 671 | 5.1× |
+| | skrifa | 160 | 1,339 | 8.4× | 107 | 693 | 6.5× |
+| Serif | HarfBuzz | 179 | 1,391 | 7.8× | 106 | 659 | 6.2× |
+| | FreeType | 393 | 2,259 | 5.7× | 196 | 916 | 4.7× |
+| | skrifa | 292 | 1,986 | 6.8× | 159 | 904 | 5.7× |
 
-These are medians of three runs of HarfBuzz's `hb-draw-all`, made with `tools/bench.py`. The VARClaudia fonts have about
-2,100 glyphs more, the parts, which are also drawn. The original TTFs have quadratic curves.
+These are medians of seven runs of HarfBuzz's `hb-draw-all`, made with `tools/bench.py`, with the
+[changes below](#changes-in-the-renderers) in all three renderers. The VARClaudia fonts have about 2,500 glyphs more, the
+parts, which are also drawn. The original TTFs have quadratic curves.
 
-The HarfBuzz rows need its development version: since [PR 7072](https://github.com/harfbuzz/harfbuzz/pull/7072) it reads
-runs of numbers in a charstring at once and skips the regions that a glyph leaves at zero.
+Drawing is slower because a kanji is put together from 9 or 11 parts on average, and each part is interpolated along
+axes of its own.
 
-Rasterizing costs the same as for the original at small sizes, and up to 25% more at 128 pixels. FreeType, average
-microseconds per glyph, unhinted, at weight 400 (`ftbench`):
+Rasterizing takes up to 8% longer than for the original at 16 pixels, and up to 16% longer at 128 pixels.
+FreeType, average microseconds per glyph, unhinted, at weight 400 (medians of three runs of `ftbench`):
 
 | | Load | Render 16 px | 32 px | 64 px | 128 px |
 |---|---:|---:|---:|---:|---:|
-| Sans, original OTF | 4.4 | 3.9 | 6.3 | 10.4 | 17.7 |
-| Sans, original TTF | 1.5 | 3.9 | 6.2 | 10.3 | 17.1 |
-| Sans, VARClaudia OTF | 40.3 | 4.2 | 6.7 | 11.5 | 20.1 |
-| Sans, VARClaudia TTF | 16.3 | 4.1 | 6.6 | 11.3 | 20.5 |
-| Serif, original OTF | 6.7 | 5.2 | 8.4 | 14.5 | 25.0 |
-| Serif, original TTF | 2.3 | 5.3 | 8.5 | 14.5 | 24.7 |
-| Serif, VARClaudia OTF | 59.8 | 5.6 | 9.3 | 16.5 | 30.7 |
-| Serif, VARClaudia TTF | 21.1 | 5.6 | 9.3 | 16.5 | 30.6 |
+| Sans, original OTF | 3.6 | 3.6 | 5.9 | 9.7 | 16.5 |
+| Sans, original TTF | 1.4 | 3.8 | 6.0 | 9.7 | 15.9 |
+| Sans, VARClaudia OTF | 22.5 | 3.9 | 6.2 | 10.3 | 17.7 |
+| Sans, VARClaudia TTF | 9.5 | 3.8 | 5.9 | 9.9 | 17.0 |
+| Serif, original OTF | 5.4 | 4.9 | 8.1 | 13.6 | 23.5 |
+| Serif, original TTF | 2.0 | 5.0 | 8.0 | 13.6 | 23.1 |
+| Serif, VARClaudia OTF | 32.7 | 5.2 | 8.5 | 14.9 | 27.3 |
+| Serif, VARClaudia TTF | 13.0 | 5.2 | 8.4 | 14.8 | 26.9 |
 
 Decoding a whole WOFF2 file with Google's `woff2` library (`tools/unwoff.cc`), and the same per glyph in the font:
 
 | | Original OTF | VARClaudia OTF | Original TTF | VARClaudia TTF |
 |---|---:|---:|---:|---:|
-| Sans | 115 ms, 1.75 µs | 75 ms, 1.11 µs | 176 ms, 2.69 µs | 81 ms, 1.20 µs |
-| Serif | 193 ms, 2.94 µs | 99 ms, 1.47 µs | 295 ms, 4.50 µs | 104 ms, 1.54 µs |
+| Sans | 115 ms, 1.75 µs | 66 ms, 0.98 µs | 177 ms, 2.70 µs | 71 ms, 1.04 µs |
+| Serif | 193 ms, 2.95 µs | 87 ms, 1.27 µs | 293 ms, 4.47 µs | 93 ms, 1.36 µs |
 
-So with FreeType, the time saved in decoding the TTF pays for the slower loading of the first 6,400 (Sans) or
-10,100 (Serif) different glyphs.
+So with FreeType, the time saved in decoding the TTF pays for the slower loading of the first 13,100 (Sans) or
+18,300 (Serif) different glyphs.
+
+## Changes in the renderers
+
+This work led to the following changes. The speeds and checks in this document are with all of them.
+
+| | | |
+|---|---|---|
+| HarfBuzz | [7072](https://github.com/harfbuzz/harfbuzz/pull/7072) | reads runs of numbers in a `CFF2` charstring at once, and skips the regions that a glyph leaves at zero |
+| | [7074](https://github.com/harfbuzz/harfbuzz/pull/7074) | rules out such regions faster in `GVAR` |
+| FreeType | [499](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/499) | the same two changes for `CFF2` as in HarfBuzz |
+| | [500](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/500), [503](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/503) | faster `GVAR` deltas, and less recalculation for the widths of the parts |
+| | [497](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/497) | uses `HMTX` and `VMTX` in fonts with `CFF2` outlines too |
+| | [498](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/498) | supports `FDSelect` format 4, for `CFF2` fonts with more than 65,535 glyphs and several font dictionaries |
+| | [501](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/501), [502](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/502) | fix two bugs in loading version 2 of `avar` |
+| skrifa | [2598](https://github.com/googlefonts/fontations/pull/2598), [2600](https://github.com/googlefonts/fontations/pull/2600) | the same two changes for `CFF2` as in HarfBuzz |
+| | [2601](https://github.com/googlefonts/fontations/pull/2601) | faster `GVAR` deltas |
+| | [2599](https://github.com/googlefonts/fontations/pull/2599) | keeps the fractions of interpolated `CFF2` coordinates, as FreeType does |
+| | [2597](https://github.com/googlefonts/fontations/pull/2597) | gives kanji without a charstring to the automatic hinter |
+
+The changes for speed don't alter any outline. HarfBuzz and FreeType draw VARClaudia correctly without their changes,
+only more slowly. 497, 498, 501 and 502 make a difference only for other fonts.
+
+ISO/IEC 14496-22:2026 allows `HMTX` and `VMTX` only next to `GLYF`. The OTFs use them with `CFF2`, as
+[proposed for the standard](https://github.com/harfbuzz/boring-expansion-spec/issues/183).
 
 ## Building
 
@@ -196,7 +232,8 @@ git clone --depth 1 https://github.com/notofonts/noto-cjk
 ```
 
 Each command builds and checks an OTF and a TTF. The renderer checks need a HarfBuzz built with FreeType and
-Fontations; set `FREETYPE` to the folder of a `libfreetype` to use that one instead of the installed one.
+Fontations, with the [changes above](#changes-in-the-renderers); without fontations PR 2599, the OTFs fail the check
+through skrifa. Set `FREETYPE` to the folder of a `libfreetype` to use that one instead of the installed one.
 
 The fonts go to `fonts/` and intermediate files to `work/` (about 750 MB); git ignores both. To start from a later
 step, name it: `./build.sh Sans build` rebuilds the font from the saved fit. The `choose` step takes several
