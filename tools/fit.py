@@ -78,9 +78,6 @@ class Coster:
         return float(b.sum() + self.ops * 1.6 + 2)
     def signed(self, c, Dp, Dn): return self(c, np.concatenate([Dp, Dn]) if len(Dp) else None)
 
-def litcost(c):
-    n = Coster([c[0]]); return n(np.concatenate([c[1] - c[1][0], c[2] - c[1][0]]).ravel()) + 1.5
-
 def refcost(words, byts):
     """bytes of a reference, from its number of axis values alone: flags 1, glyph 2, axis list 1, one run for
     each size of value, translation 4.  Used while fitting; the choices are made with refbytes()."""
