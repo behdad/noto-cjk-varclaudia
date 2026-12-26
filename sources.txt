@@ -1,0 +1,4 @@
+https://github.com/notofonts/noto-cjk f8d157532fbfaeda587e826d4cd5b21a49186f7c
+https://github.com/fonttools/fonttools b056f752f4d34f2b91e599cef66c6f522971be9b
+https://github.com/harfbuzz/harfbuzz 6aac21a8783ff88697e02da7cfd21875c115fd4e
+https://github.com/cjkvi/cjkvi-ids (data/ids.txt)
