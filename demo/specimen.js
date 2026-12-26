@@ -19,7 +19,7 @@ const examples = [
   ["zh-Hans", "骨直令", "Chinese (Simplified)"],
   ["zh-Hant", "骨直令", "Chinese (Traditional)"],
   ["ja", "鷹鑑響", "Many parts"],
-  ["ko", "안녕하세요", "Hangul"],
+  ["ko", "한국어", "Hangul"],
   ["ja", "ひらがな", "Kana"],
 ];
 for (const [lang, text, label] of examples) {
@@ -111,7 +111,7 @@ async function selectFont() {
 }
 
 for (const [id, font] of fonts.entries())
-  menu.append(new Option(font.name + " · " + mb(font.woff2_bytes), id));
+  menu.append(new Option(font.name.replace(" CJK JP VARClaudia", "") + " · " + mb(font.woff2_bytes), id));
 const wanted = fonts.findIndex(font => location.hash && font.file.toLowerCase().includes(location.hash.slice(1).toLowerCase()));
 if (wanted >= 0) menu.value = wanted;
 menu.onchange = selectFont;

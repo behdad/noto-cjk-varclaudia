@@ -16,6 +16,9 @@ such as 氵 or 木, and describe each kanji as a few adjusted parts placed next 
 Sizes are in bytes. The OTF and the TTF have the same shapes; **the TTF is the better choice**, because it is
 much [faster to draw](#speed).
 
+**[Try them in the browser](https://behdad.github.io/noto-cjk-varclaudia/)** (needs a custom Chromium build, see below; others
+show images) or [download the fonts](https://github.com/behdad/noto-cjk-varclaudia/releases/latest).
+
 **What stays the same:** the characters, variation sequences, widths, vertical origins, layout features and weight
 range. Each font has the forms for Japan, Korea, China, Taiwan and Hong Kong, selected by the language of the text;
 Japanese is the default.
@@ -44,6 +47,10 @@ Every glyph was checked at four weights in these renderers:
 | HarfBuzz 15.2 | yes | yes |
 | FreeType 2.15 (development version) | yes | yes |
 | skrifa 0.50, used by Chrome | yes, but rounds coordinates down to whole units | yes |
+
+The demo page was also tested in a custom Chromium build with
+[CL 9046265](https://chromium-review.googlesource.com/c/chromium/src/+/9046265/1) and the patches it lists, with all four
+WOFF2 files. Stock browsers reject the fonts.
 
 FreeType does not read `VORG`, so its vertical origins differ from the other two, for the original OTF as well.
 
@@ -106,6 +113,30 @@ Time to draw every glyph once at weight 400, without rasterizing, in millisecond
 
 These are medians of three runs of HarfBuzz's `hb-draw-all`, made with `tools/bench.py`. The VARClaudia fonts have about
 2,100 glyphs more, the parts, which are also drawn. The original TTFs have quadratic curves.
+
+Rasterizing costs the same as for the original at small sizes, and up to 25% more at 128 pixels. FreeType, average
+microseconds per glyph, unhinted, at weight 400 (`ftbench`):
+
+| | Load | Render 16 px | 32 px | 64 px | 128 px |
+|---|---:|---:|---:|---:|---:|
+| Sans, original OTF | 4.4 | 3.9 | 6.3 | 10.4 | 17.7 |
+| Sans, original TTF | 1.5 | 3.9 | 6.2 | 10.3 | 17.1 |
+| Sans, VARClaudia OTF | 40.3 | 4.2 | 6.7 | 11.5 | 20.1 |
+| Sans, VARClaudia TTF | 16.2 | 4.1 | 6.6 | 11.1 | 19.7 |
+| Serif, original OTF | 6.7 | 5.2 | 8.4 | 14.5 | 25.0 |
+| Serif, original TTF | 2.3 | 5.3 | 8.5 | 14.5 | 24.7 |
+| Serif, VARClaudia OTF | 59.8 | 5.6 | 9.3 | 16.5 | 30.7 |
+| Serif, VARClaudia TTF | 21.4 | 5.6 | 9.3 | 16.5 | 31.0 |
+
+Decoding a whole WOFF2 file with Google's `woff2` library (`tools/unwoff.cc`), and the same per glyph in the font:
+
+| | Original OTF | VARClaudia OTF | Original TTF | VARClaudia TTF |
+|---|---:|---:|---:|---:|
+| Sans | 115 ms, 1.75 µs | 75 ms, 1.11 µs | 176 ms, 2.69 µs | 81 ms, 1.20 µs |
+| Serif | 193 ms, 2.94 µs | 99 ms, 1.47 µs | 295 ms, 4.50 µs | 105 ms, 1.56 µs |
+
+So with FreeType, the time saved in decoding the TTF pays for the slower loading of the first 6,500 (Sans) or 9,900
+(Serif) different glyphs.
 
 ## Building
 

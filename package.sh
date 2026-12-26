@@ -2,8 +2,9 @@
 # Check both fonts, compress them, and stage the release files in dist/.
 set -euo pipefail
 cd "$(dirname "$0")"
-./build.sh Sans check
+./build.sh Sans check & sans=$!
 ./build.sh Serif check
+wait $sans
 rm -rf dist && mkdir dist
 fonts=(Noto{Sans,Serif}CJKjp-VARClaudia-VF.{otf,ttf})
 (cd fonts && cp "${fonts[@]}" ../dist/)
