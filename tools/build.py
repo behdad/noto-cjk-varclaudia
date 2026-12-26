@@ -5,17 +5,16 @@ speed: compile with fontTools' OPTIMIZE_FONT_SPEED, which writes one run of axis
 iup: leave out GVAR deltas that follow from their neighbours: 1-2% smaller, but 22-40% slower to draw.
 cubic: use no quadratic curves in GLYF.
 
-Glyph order: .notdef; glyphs with varying or unusual metrics; other glyphs not 1000 wide; hidden glyphs, for
-the parts and for what is left of a kanji outside them; other glyphs with an outline; then composites, those
-without a character first, the others by character, and last those that no layout table mentions, which may
-pass 64k.  Composites have no outline of their own, so CharStrings ends before them."""
+A composite has no outline of its own: what is left of it outside the parts becomes a hidden glyph, too, equal ones
+once.  layout.py finds the glyph order, in which CharStrings, LOCA and GVAR end before most composites, and rebuilds
+GSUB and GPOS for it."""
 import sys, os, pickle, time, hashlib, copy, collections, numpy as np
 from fontTools.ttLib import TTFont, newTable, OPTIMIZE_FONT_SPEED
 from fontTools.ttLib.tables import otTables as ot, _f_v_a_r
 from fontTools.misc.psCharStrings import T2CharString
 from fontTools.cffLib import FontDict, PrivateDict
 from fit import rot, refbytes
-import glyf, quad
+import glyf, layout, quad
 T0 = time.time()
 def log(*a): print("[%4.0fs]" % (time.time() - T0), *a, flush=True)
 NAX = 16; AXES = ["wght"] + ["C%03d" % i for i in range(NAX)]; F = ot.VarComponentFlags
@@ -141,32 +140,6 @@ def remap(tb, maps, order):
         if m or attr.startswith("Adv"): x = ot.VarIdxMap(); x.mapping = {n: at[m.get(n, 0)] for n in order}
         setattr(tb, attr, x)
 
-def mentioned(font, tags):
-    """names of all glyphs that occur anywhere in the given layout tables"""
-    names = set(font.getGlyphOrder()); out = set(); seen = set(); st = [font[t].table for t in tags if t in font]
-    while st:
-        x = st.pop()
-        if isinstance(x, str): out.add(x)
-        elif isinstance(x, dict): st += list(x) + list(x.values())
-        elif isinstance(x, (list, tuple, set)): st += x
-        elif type(x).__module__.endswith("otTables") and id(x) not in seen: seen.add(id(x)); getattr(x, "ensureDecompiled", lambda: 0)(); st += vars(x).values()
-    return out & names
-
-def arrange(f, order, comps, made, HW, VO):
-    """made: the composites -> the new glyph order (names), and how many of the glyphs come before the composites without special metrics"""
-    N = len(order); cm = f.getBestCmap(); at = {n: g for g, n in enumerate(order)}; u = {}
-    for c in sorted(cm): u.setdefault(at[cm[c]], c)
-    hm, vm = f["hmtx"].metrics, f["vmtx"].metrics; fixed = {at[n] for n in mentioned(f, ("GSUB", "GPOS", "GDEF", "BASE"))} | {at[n] for n in f["VORG"].VOriginRecords}
-    for t in f["cmap"].tables:
-        if t.format == 14: fixed |= {at[n] for l in t.uvsDict.values() for _, n in l if n}
-    by = lambda gs: sorted(gs, key=lambda g: (g in u, u.get(g, g))); rest = set(range(1, N)); front = [0]; vorg = {at[n] for n in f["VORG"].VOriginRecords}
-    for test in (lambda g: vm[order[g]][0] != 1000, lambda g: g in VO or g in vorg, lambda g: g in HW, lambda g: hm[order[g]][0] != 1000): x = [g for g in rest if test(g)]; front += by(x); rest -= set(x)
-    stay = by(rest - made); rest &= made; chars = sorted(cm); can = [g for g in by(rest) if g not in fixed and g in u]; last = len(can) - max(0, N + len(comps) - 65536); best = None; assert last >= 0
-    for i in sorted({*range(0, last, max(1, last // 60)), last}):          # how many to move to the end: the fewest runs in cmap
-        new = {n: j for j, n in enumerate([order[g] for g in front] + comps + [order[g] for g in stay + by(rest - set(can[i:])) + can[i:]])}; runs = sum(not (c - p == 1 and new[cm[c]] == new[cm[p]] + 1) for p, c in zip([-9] + chars, chars) if p >= 0) + 1
-        if best is None or runs < best[0]: best = runs, list(new)
-    n = len(front) + len(comps) + len(stay); log("order: special", len(front), "hidden", len(comps), "other outlines", len(stay), "with outlines", n, "of", len(best[1]), "cmap runs", best[0]); return best[1], n
-
 if __name__ == "__main__":
     src, gl, plan, dst, mapfile = sys.argv[1:6]
     D = pickle.load(open(gl, "rb")); G, ORIG = D["glyphs"], D["bytes"]; PL = pickle.load(open(plan, "rb")); log("loaded")
@@ -185,7 +158,7 @@ if __name__ == "__main__":
     log("glyphs", dict(stat), "hidden glyphs", len(comps), "bytes", sum(map(len, comps)))
     names = ["c%05d" % i for i in range(len(comps))]; assert not set(names) & set(order); at = {n: g for g, n in enumerate(order + names)}
     h = TTFont(src, lazy=False, recalcBBoxes=False, recalcTimestamp=False); h.getGlyphOrder(); HW = deltas(h["HVAR"].table, "AdvWidthMap", order); VO = deltas(h["VVAR"].table, "VOrgMap", order); assert not deltas(h["VVAR"].table, "AdvHeightMap", order)
-    full, ncs = arrange(h, order, names, set(records), HW, VO); new = [at[n] for n in full]; back = {o: i for i, o in enumerate(new)}
+    full, ncs = layout.arrange(h, names, set(records), HW, VO, 8 if TTF else 3); log("order: outlines", ncs, "of", len(full)); new = [at[n] for n in full]; back = {o: i for i, o in enumerate(new)}
     top = f["CFF2"].cff.topDictIndex[0]; C = top.CharStrings; idx = C.charStringsIndex; gs = f["CFF2"].cff.GlobalSubrs
     for g in range(NG): idx[g]                      # materialise
     fd = copy.copy(top.FDArray[top.FDSelect[max(records, key=lambda g: len(G[g]))]])
@@ -205,7 +178,7 @@ if __name__ == "__main__":
                 for u in use: uses[gid(u[0])] += [(g, len(u[2]), u[2], u[3], u[5])] if u[0] in parts else []
             uses = {i: u for i, u in uses.items() if u}
             outline = quad.convert(outline, list(RG.idx), uses, G, 2, 1)
-        enc, shared = glyf.encode_all([outline[g] and outline[g] + (HW.get(g, 0), VO.get(g, 0)) for g in new], AXES, RG.tents(), "iup" in sys.argv[6:]); shapes = glyf.tables(enc, AXES, shared)
+        enc, shared = glyf.encode_all([outline[g] and outline[g] + (HW.get(g, 0), VO.get(g, 0)) for g in new], AXES, RG.tents(), "iup" in sys.argv[6:]); shapes = glyf.tables(enc, AXES, shared, ncs)
     # VARC
     v = ot.VARC(); v.Version = 0x00010000; v.Coverage = ot.Coverage(); go = sorted(records, key=back.get); v.Coverage.glyphs = [order[g] for g in go]; v.MultiVarStore = None; v.ConditionList = None
     v.AxisIndicesList = ot.AxisIndicesList(); lists = collections.Counter(u[1] for r in records.values() for u in r if u[1]); rank = {k: i for i, (k, _) in enumerate(lists.most_common())}
@@ -238,11 +211,7 @@ if __name__ == "__main__":
         if t in h: del h[t]
     cm = h["cmap"].tables; h["cmap"].tables = [next(t for t in cm if (t.platformID, t.platEncID) == e) for e in ((0, 5), (3, 10))]; assert [t.format for t in h["cmap"].tables] == [14, 12]
     remap(h["HVAR"].table, {"AdvWidthMap": {order[g]: d for g, d in HW.items()}}, order); remap(h["VVAR"].table, {"AdvHeightMap": {}, "VOrgMap": {order[g]: d for g, d in VO.items()}}, order)
-    for lk in h["GPOS"].table.LookupList.Lookup:                          # no-op SinglePos without values: reorderGlyphs wants one value per glyph
-        for st in lk.SubTable:
-            st = getattr(st, "ExtSubTable", st)
-            if isinstance(st, ot.SinglePos) and st.Format == 2 and st.ValueFormat == 0: st.Format = 1; st.Value = None; vars(st).pop("ValueCount", None)
-    hidden = set(names); reorderGlyphs(h, [n for n in full if n not in hidden]); h.setGlyphOrder(full); widen(h)
+    layout.compact(h, {n: i for i, n in enumerate(full)}); hidden = set(names); reorderGlyphs(h, [n for n in full if n not in hidden]); h.setGlyphOrder(full); widen(h)
     for t in ("HVAR", "VVAR"):
         for x in vars(h[t].table).values():
             if isinstance(x, ot.VarIdxMap): x.mapping.update((n, 0) for n in names)

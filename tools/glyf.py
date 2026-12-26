@@ -51,8 +51,9 @@ def encode_all(jobs, axes, regions, sparse):
         for (g, _), e in zip(todo, p.imap(encode, (j for _, j in todo), 64)): out[g] = e
     return out, tup
 
-def tables(enc, axes, shared):
-    off = lambda parts: np.cumsum([0] + [len(b) for b in parts]).astype(">u4").tobytes(); n = len(enc); gv = [e.gvar for e in enc]; o = off(gv); head = 21
-    gvar = struct.pack(">HHHHI", 1, 0, len(axes), len(shared), head + len(o)) + n.to_bytes(3, "big") + struct.pack(">HI", 1, head + len(o) + sum(map(len, shared))) + o + b"".join(shared) + b"".join(gv)
+def tables(enc, axes, shared, stored):
+    """stored: how many glyphs LOCA and GVAR cover; those after them have no outlines"""
+    off = lambda parts: np.cumsum([0] + [len(b) for b in parts]).astype(">u4").tobytes(); n = len(enc); assert not any(e.glyf or e.gvar for e in enc[stored:]); gv = [e.gvar for e in enc[:stored]]; o = off(gv); head = 21
+    gvar = struct.pack(">HHHHI", 1, 0, len(axes), len(shared), head + len(o)) + stored.to_bytes(3, "big") + struct.pack(">HI", 1, head + len(o) + sum(map(len, shared))) + o + b"".join(shared) + b"".join(gv)
     maxp = (0x10000).to_bytes(4, "big") + n.to_bytes(3, "big") + struct.pack(">13H", max(e.points for e in enc), max(e.contours for e in enc), 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0)
-    return dict(GLYF=b"".join(e.glyf for e in enc), LOCA=off([e.glyf for e in enc]), GVAR=gvar, MAXP=maxp)
+    return dict(GLYF=b"".join(e.glyf for e in enc), LOCA=off([e.glyf for e in enc[:stored]]), GVAR=gvar, MAXP=maxp)
