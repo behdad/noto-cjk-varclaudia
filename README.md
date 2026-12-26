@@ -70,7 +70,8 @@ by default on Linux, skrifa draws `VARC` glyphs through its automatic hinter. Th
 no charstring, 2,503 in Sans and 2,839 in Serif. The TTFs are not affected.
 
 FreeType does not read `VORG`, so its vertical origins differ from the other two, for the original OTF as well. For
-glyphs built by `VARC`, it also reports both vertical bearings as 0, so vertical text that relies on them is misplaced.
+vertical text it needs [merge request 504](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/504):
+without it, the vertical bearings of all glyphs built by `VARC` are 0, and most kanji are misplaced.
 
 The Sans fonts take their line metrics from the original OTF (ascender 1160, descender −288). The original Sans TTF has
 1000 and −200 in `hhea`, so lines of text sit differently than with that file.
@@ -200,7 +201,8 @@ So with FreeType, the time saved in decoding the TTF pays for the slower loading
 
 ## Changes in the renderers
 
-This work led to the following changes. The speeds and checks in this document are with all of them.
+This work led to the following changes. The speeds and checks in this document are with all of them except 504, which
+changes neither the outlines nor the widths of these fonts.
 
 | | | |
 |---|---|---|
@@ -211,6 +213,7 @@ This work led to the following changes. The speeds and checks in this document a
 | | [497](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/497) | prefers `HMTX` and `VMTX` to `hmtx` and `vmtx` in fonts without `GLYF` too, if a font has both |
 | | [498](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/498) | supports `FDSelect` format 4, for `CFF2` fonts with more than 65,535 charstrings and several font dictionaries |
 | | [501](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/501), [502](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/502) | fix two bugs in loading version 2 of `avar` |
+| | [504](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/504) | sets the vertical bearings of glyphs built by `VARC`, and corrects their widths if these vary |
 | skrifa | [2598](https://github.com/googlefonts/fontations/pull/2598), [2600](https://github.com/googlefonts/fontations/pull/2600) | the same two changes for `CFF2` as in HarfBuzz |
 | | [2601](https://github.com/googlefonts/fontations/pull/2601) | faster `GVAR` deltas |
 | | [2599](https://github.com/googlefonts/fontations/pull/2599) | keeps the fractions of interpolated `CFF2` coordinates, as FreeType does |
