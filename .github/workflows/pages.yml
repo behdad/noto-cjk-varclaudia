@@ -3,9 +3,9 @@ name: Deploy the browser specimen
 on:
   push:
     branches: [main]
+    # Not proofs/**: they change with a release, and Pages ignores a second deployment of the same commit.
     paths:
       - 'demo/**'
-      - 'proofs/**'
       - '.github/workflows/pages.yml'
   release:
     types: [published]
