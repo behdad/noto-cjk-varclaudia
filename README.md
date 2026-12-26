@@ -144,7 +144,7 @@ Time to draw every glyph once at weight 400, without rasterizing, in millisecond
 These are medians of three runs of HarfBuzz's `hb-draw-all`, made with `tools/bench.py`. The VARClaudia fonts have about
 2,100 glyphs more, the parts, which are also drawn. The original TTFs have quadratic curves.
 
-The HarfBuzz rows need its development version, with [PR 7072](https://github.com/harfbuzz/harfbuzz/pull/7072): it reads
+The HarfBuzz rows need its development version: since [PR 7072](https://github.com/harfbuzz/harfbuzz/pull/7072) it reads
 runs of numbers in a charstring at once and skips the regions that a glyph leaves at zero.
 
 Rasterizing costs the same as for the original at small sizes, and up to 25% more at 128 pixels. FreeType, average
