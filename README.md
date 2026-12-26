@@ -17,8 +17,8 @@ Sans and 11 in Serif.
 Sizes are in bytes. **The price is speed:** the OTFs take 6 to 10 times as long to draw as the original OTFs, and the
 TTFs 5 to 7 times as long as the original TTFs ([details](#speed)).
 
-The OTF and the TTF have the same shapes. **The TTF is the better choice**, because it draws about twice as fast as the
-OTF.
+The OTF and the TTF are built from the same parts, within the same error limit. **The TTF is the better choice**,
+because it draws about twice as fast as the OTF.
 
 **[Try them in the browser](https://behdad.github.io/noto-cjk-varclaudia/)** (needs a custom Chromium build, see below; others
 show images) or [download the fonts](https://github.com/behdad/noto-cjk-varclaudia/releases/latest).
@@ -97,27 +97,32 @@ So the fonts are the deliverable, and the scripts are the scratchpad they were m
    (Hangul syllables are split into their letters) and learns from the whole font what each part looks like and where
    it sits.
 4. **`tools/choose.py`** (with `tools/fit.py`) builds a model for each part: an average shape plus up to 16 ways to
-   deform it, found with a weighted SVD of all its occurrences. Light and bold are fitted together, so a kanji needs
-   no variation data of its own. Fitting minimizes the *largest* error rather than the average one. Parts that would
-   need more than 16 axes are split into pieces. For each glyph, the script then picks the cheapest combination of
-   parts, single strokes and leftover original contours, and drops parts that don't pay for themselves. The prices
-   are real bytes: those of a reference in `VARC` and of an outline in `CFF2`.
+   deform it. The ways come from an SVD of its occurrences (1,200 of them for the most common parts) and are then
+   refitted with more weight on the points that are furthest off, because what counts is the *largest* error, not the
+   average one. Light and bold are fitted together, so a kanji needs no variation data of its own. The contours of a
+   part are joined only as long as that saves bytes, so a part that varies too much for 16 axes stays in several pieces.
+   For each glyph, the script then picks the cheapest combination of parts, single strokes and leftover original
+   contours, and drops parts that don't pay for themselves. The prices of references and of leftover contours are real
+   bytes, in `VARC` and `CFF2`; those of the parts' own outlines are estimates.
 5. **`tools/strokes.py`** fits the single strokes a second time. `choose.py` needs a price for every contour before it
    picks the parts, so it fits its stroke parts per kind of contour, over the whole font. The strokes that end up
    outside the parts are a narrower set: dots, sweeps and bars of every direction and length. The script sorts them
-   into classes with the hand-made table `data/stroke-classes.tsv`: sweeps and dots by direction and length, bars by
-   thickness and length, corner shapes by the way they turn, boxes by width and height. Each class gets stroke parts
-   of its own, fitted with the same code and the same limit. A reference to a single stroke then takes 18.0 bytes on
-   average in Sans and 17.6 in Serif, and 1.1% and 1.4% of the contours keep an outline of their own.
+   into classes with the hand-made table `data/stroke-classes.tsv`: sweeps and dots by direction and length, bars and
+   boxes by thickness and length, hooks by width and height, and in Sans corner shapes by the way they turn. Each class
+   gets stroke parts of its own, fitted with the same code and the same limit. A reference to a single stroke then
+   takes 18.0 bytes on average in Sans and 17.6 in Serif; 1.1% and 1.4% of all contours keep an outline of their own.
 6. **`tools/build.py`** writes the font. The deformations become 16 hidden axes, `C000` to `C015`, which all parts
    share; the parts are ordinary variable glyphs, stored in `CFF2` in the OTF, and as cubic and quadratic
-   curves in `GLYF` and `GVAR` in the TTF. It then renumbers the glyphs: special ones first, then
-   the parts, so that references to them fit in two bytes, then kanji by character, which keeps `cmap` small. Only
-   kanji that no layout table mentions get glyph IDs beyond 64k, so `GSUB` and `GPOS` stay 16-bit.
-7. **The checks** compare the result with the original through HarfBuzz: `tools/compare.cc` compares every contour
+   curves in `GLYF` and `GVAR` in the TTF. It then renumbers the glyphs: first those that are not
+   1000 units wide or have other unusual metrics, such as Latin and Hangul, then the parts, so that references to them
+   fit in two bytes, then glyphs without a character, then the rest by character, which keeps `cmap` small. Only kanji
+   that have no outline of their own and that no layout table mentions get glyph IDs beyond 64k, so `GSUB` and `GPOS`
+   stay 16-bit.
+7. **The checks** compare both files with the original OTF through HarfBuzz: `tools/compare.cc` compares every contour
    and all metrics, and `tools/shape.cc` compares character mapping and about 3.5 million shaping results in five
    languages. `compare` then checks that FreeType and skrifa draw the new fonts as HarfBuzz does. Any difference above
-   the limit fails the build. `tools/bounds.py` checks the bounding boxes and side bearings of the TTFs.
+   the limit fails the build. `package.sh` also runs `tools/bounds.py`, which checks the bounding boxes and side
+   bearings of the TTFs.
 
 ## `CFF2` or `GLYF`
 
@@ -219,7 +224,7 @@ ISO/IEC 14496-22:2026 allows `HMTX` and `VMTX` only next to `GLYF`. The OTFs use
 
 ## Building
 
-You need Linux, Python 3 with NumPy, a C++17 compiler, a recent development version of
+You need Linux, Python 3 with NumPy and SciPy, a C++17 compiler, a recent development version of
 [fontTools](https://github.com/fonttools/fonttools), and a [HarfBuzz](https://github.com/harfbuzz/harfbuzz) checkout
 built in its `build` folder. [sources.txt](sources.txt) lists the revisions used.
 
@@ -239,17 +244,19 @@ the folder of a `libfreetype` to use that one instead of the installed one.
 
 The fonts go to `fonts/` and intermediate files to `work/` (about 750 MB); git ignores both. To start from a later
 step, name it: `./build.sh Sans build` rebuilds the font from the saved fit. The `choose` step takes 7 to 9 minutes
-on a 12-core machine; the others are much faster. `JOBS` sets the number of worker processes.
+on a 12-core machine; the others are much faster. `JOBS` sets the number of worker processes for `choose`, `strokes` and
+`build`, but not for the other steps.
 
 `./proof.sh` renders the samples above (it also needs ImageMagick), and `./package.sh` repeats the checks and stages
-the release files in `dist/`.
+the release files in `dist/` (it also needs the Python module `brotli`).
 
 ## Data
 
 - `data/ids.txt`: character decompositions from the [CJKVI database](https://github.com/cjkvi/cjkvi-ids), which is
   based on the CHISE IDS database.
 - `data/contour-orders-Sans.tsv`: the orders in which each part's strokes are drawn. The same radical is often drawn
-  in several orders, which the fitting has to match up. Generated by `tools/orders.py`.
+  in several orders, which the fitting matches up by itself. Generated by `tools/orders.py` for study; the build reads
+  neither this table nor the notes.
 - `data/contour-order-notes.tsv`: notes from looking at those orders by eye, including cases where `parse.py` splits
   a character wrongly. `orders.py` merges them into the table. So far these cover 144 rows, for the most common Sans
   parts; Serif has no table yet.
@@ -258,8 +265,8 @@ the release files in `dist/`.
 
 ## Status
 
-- Sans is still short of the 40% size target. `VARC` is two thirds of the Sans OTF; 61% of its references are to
-  single strokes, and 6,282 Sans glyphs still carry some outline of their own.
+- The goal is 40% of the original size, before WOFF2. Sans is still short of it. `VARC` is two thirds of the Sans OTF;
+  61% of its references are to single strokes, and 6,282 Sans glyphs still carry some outline of their own.
 - The parts are chosen before the single strokes are fitted a second time, so against stroke prices that are too high.
 - The parts were chosen by their size in `CFF2`; choosing them separately for the TTF could make it smaller.
 
