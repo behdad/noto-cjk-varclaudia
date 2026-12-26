@@ -5,9 +5,10 @@ speed: compile with fontTools' OPTIMIZE_FONT_SPEED, which writes one run of axis
 iup: leave out GVAR deltas that follow from their neighbours: 1-2% smaller, but 22-40% slower to draw.
 cubic: use no quadratic curves in GLYF.
 
-Glyph order: .notdef; glyphs with varying or unusual metrics; other glyphs not 1000 wide; parts; 1000-wide
-glyphs without a character; the rest by character; and last, by character, composites that no layout table
-mentions and that have no outline of their own.  The last group needs no CharStrings and may pass 64k."""
+Glyph order: .notdef; glyphs with varying or unusual metrics; other glyphs not 1000 wide; hidden glyphs, for
+the parts and for what is left of a kanji outside them; other glyphs with an outline; then composites, those
+without a character first, the others by character, and last those that no layout table mentions, which may
+pass 64k.  Composites have no outline of their own, so CharStrings ends before them."""
 import sys, os, pickle, time, hashlib, copy, collections, numpy as np
 from fontTools.ttLib import TTFont, newTable, OPTIMIZE_FONT_SPEED
 from fontTools.ttLib.tables import otTables as ot, _f_v_a_r
@@ -151,8 +152,8 @@ def mentioned(font, tags):
         elif type(x).__module__.endswith("otTables") and id(x) not in seen: seen.add(id(x)); getattr(x, "ensureDecompiled", lambda: 0)(); st += vars(x).values()
     return out & names
 
-def arrange(f, order, comps, pure, HW, VO):
-    """the new glyph order (names) and the number of CharStrings it needs"""
+def arrange(f, order, comps, made, HW, VO):
+    """made: the composites -> the new glyph order (names), and how many of the glyphs come before the composites without special metrics"""
     N = len(order); cm = f.getBestCmap(); at = {n: g for g, n in enumerate(order)}; u = {}
     for c in sorted(cm): u.setdefault(at[cm[c]], c)
     hm, vm = f["hmtx"].metrics, f["vmtx"].metrics; fixed = {at[n] for n in mentioned(f, ("GSUB", "GPOS", "GDEF", "BASE"))} | {at[n] for n in f["VORG"].VOriginRecords}
@@ -160,40 +161,39 @@ def arrange(f, order, comps, pure, HW, VO):
         if t.format == 14: fixed |= {at[n] for l in t.uvsDict.values() for _, n in l if n}
     by = lambda gs: sorted(gs, key=lambda g: (g in u, u.get(g, g))); rest = set(range(1, N)); front = [0]; vorg = {at[n] for n in f["VORG"].VOriginRecords}
     for test in (lambda g: vm[order[g]][0] != 1000, lambda g: g in VO or g in vorg, lambda g: g in HW, lambda g: hm[order[g]][0] != 1000): x = [g for g in rest if test(g)]; front += by(x); rest -= set(x)
-    chars = sorted(cm); need = N + len(comps) - 65536; can = [g for g in by(rest) if g in pure and g not in fixed and g in u]; best = None
-    for i in range(0, max(1, len(can) - need), max(1, len(can) // 60)):   # how many to move: CharStrings slots against cmap runs
-        tail = can[i:]; ts = set(tail); body = by(rest - ts); new = {n: j for j, n in enumerate([order[g] for g in front] + comps + [order[g] for g in body + tail])}
-        runs = sum(not (c - p == 1 and new[cm[c]] == new[cm[p]] + 1) for p, c in zip([-9] + chars, chars) if p >= 0) + 1; cost = 12 * runs + 3 * (len(new) - len(tail))
-        if best is None or cost < best[0]: best = cost, list(new), len(new) - len(tail), runs
-    log("order: special", len(front), "parts", len(comps), "movable", len(can), "CharStrings", best[2], "of", len(best[1]), "cmap runs", best[3]); return best[1], best[2]
+    stay = by(rest - made); rest &= made; chars = sorted(cm); can = [g for g in by(rest) if g not in fixed and g in u]; last = len(can) - max(0, N + len(comps) - 65536); best = None; assert last >= 0
+    for i in sorted({*range(0, last, max(1, last // 60)), last}):          # how many to move to the end: the fewest runs in cmap
+        new = {n: j for j, n in enumerate([order[g] for g in front] + comps + [order[g] for g in stay + by(rest - set(can[i:])) + can[i:]])}; runs = sum(not (c - p == 1 and new[cm[c]] == new[cm[p]] + 1) for p, c in zip([-9] + chars, chars) if p >= 0) + 1
+        if best is None or runs < best[0]: best = runs, list(new)
+    n = len(front) + len(comps) + len(stay); log("order: special", len(front), "hidden", len(comps), "other outlines", len(stay), "with outlines", n, "of", len(best[1]), "cmap runs", best[0]); return best[1], n
 
 if __name__ == "__main__":
     src, gl, plan, dst, mapfile = sys.argv[1:6]
     D = pickle.load(open(gl, "rb")); G, ORIG = D["glyphs"], D["bytes"]; PL = pickle.load(open(plan, "rb")); log("loaded")
     f = TTFont(src, lazy=True, recalcBBoxes=False, recalcTimestamp=False); f.cfg[OPTIMIZE_FONT_SPEED] = "speed" in sys.argv[6:]; order = list(f.getGlyphOrder()); NG = len(order)
-    gids = {}; comps = []; outline = [None] * NG; TTF = dst.endswith(".ttf"); records = {}; cs = {}; RG = Regions(); stat = collections.Counter(); parts = PL["parts"]; size = {l: 1 + (i > 127) for i, l in enumerate(PL["lists"])}; axes = {l: [j for j in range(NAX) if l >> j & 1] for l in (0, *size)}
-    def gid(key):
-        if key not in gids: gids[key] = NG + len(comps); outline.append(component(parts[key], RG)); sigs, M, ids = outline[-1]; comps.append(charstring(sigs, M, RG.vs(ids)))
+    gids = {}; comps = []; outline = [None] * NG; TTF = dst.endswith(".ttf"); records = {}; RG = Regions(); stat = collections.Counter(); parts = PL["parts"]; size = {l: 1 + (i > 127) for i, l in enumerate(PL["lists"])}; axes = {l: [j for j in range(NAX) if l >> j & 1] for l in (0, *size)}
+    def gid(key, contours=None):
+        if key not in gids: gids[key] = NG + len(comps); outline.append(literal(contours) if contours else component(parts[key], RG)); sigs, M, ids = outline[-1]; comps.append(charstring(sigs, M, RG.vs(ids)))
         return gids[key]
     for g, pl in PL["uses"].items():
         cov = {j for u in pl for j in u[0]}; use = [(key, l, A, t, refbytes([A[j] for j in axes[l]], t, size.get(l, 0)), js) for js, key, l, A, t in ((*u[:3], u[3] + [0] * (NAX - len(u[3])), u[4]) for u in pl)]; rest = [j for j in range(len(G[g])) if j not in cov]
-        lit = charstring(*literal([G[g][j] for j in rest])[:2], 0) if rest else b""
-        if not use or sum(u[4] for u in use) + (3 if rest else 0) + 3 + len(lit) >= ORIG[g]: stat["kept"] += 1; continue      # real bytes: references, the one to its own outline, the offset, the outline; the same choice for both formats
-        if rest: outline[g] = literal([G[g][j] for j in rest])
-        records[g] = use, bool(rest); cs[g] = lit; stat["composite"] += 1; stat["with own contours"] += bool(rest); stat["refs"] += len(use)
+        left = [G[g][j] for j in rest]; lit = 10 + len(charstring(*literal(left)[:2], 0)) if rest else 0          # with its reference, offset and side bearings
+        if not use or sum(u[4] for u in use) + lit >= ORIG[g]: stat["kept"] += 1; continue          # the same choice for both formats
+        if rest: key = "left", *sorted((c[0], c[1].round().astype(int).tobytes(), c[2].round().astype(int).tobytes()) for c in left); stat["leftovers"] += key not in gids; stat["leftover bytes"] += (key not in gids) * (lit - 10); gid(key, left); use.append((key, 0, [0] * NAX, (0, 0), 3, rest))
+        records[g] = use; stat["composite"] += 1; stat["with leftovers"] += bool(rest); stat["refs"] += len(use)
         for u in use: gid(u[0])
-    log("glyphs", dict(stat), "component glyphs", len(comps), "bytes", sum(map(len, comps)), "own-contour bytes", sum(map(len, cs.values())))
+    log("glyphs", dict(stat), "hidden glyphs", len(comps), "bytes", sum(map(len, comps)))
     names = ["c%05d" % i for i in range(len(comps))]; assert not set(names) & set(order); at = {n: g for g, n in enumerate(order + names)}
     h = TTFont(src, lazy=False, recalcBBoxes=False, recalcTimestamp=False); h.getGlyphOrder(); HW = deltas(h["HVAR"].table, "AdvWidthMap", order); VO = deltas(h["VVAR"].table, "VOrgMap", order); assert not deltas(h["VVAR"].table, "AdvHeightMap", order)
-    pure = {g for g in records if not records[g][1]}; full, ncs = arrange(h, order, names, pure, HW, VO); new = [at[n] for n in full]; back = {o: i for i, o in enumerate(new)}
+    full, ncs = arrange(h, order, names, set(records), HW, VO); new = [at[n] for n in full]; back = {o: i for i, o in enumerate(new)}
     top = f["CFF2"].cff.topDictIndex[0]; C = top.CharStrings; idx = C.charStringsIndex; gs = f["CFF2"].cff.GlobalSubrs
     for g in range(NG): idx[g]                      # materialise
-    fd = copy.copy(top.FDArray[top.FDSelect[max(cs, key=lambda g: len(G[g]))]])
+    fd = copy.copy(top.FDArray[top.FDSelect[max(records, key=lambda g: len(G[g]))]])
     p = PrivateDict(); p.rawDict = {}; p.nominalWidthX = p.defaultWidthX = None; p.vstore = top.FDArray[0].Private.vstore; fd = FontDict(); fd.Private = p; fd.rawDict = {}
     top.FDArray.append(fd); nfd = len(top.FDArray) - 1; sel = [top.FDSelect[g] for g in range(NG)] + [nfd] * len(comps)
-    for g, b in cs.items(): idx.items[g] = T2CharString(bytecode=b, private=top.FDArray[sel[g]].Private, globalSubrs=gs)
+    for g in records: idx.items[g] = T2CharString(bytecode=b"", private=top.FDArray[sel[g]].Private, globalSubrs=gs)
     idx.items += [T2CharString(bytecode=b, private=p, globalSubrs=gs) for b in comps]
-    assert all(g in pure for g in new[ncs:]); idx.items = [idx.items[g] for g in new[:ncs]]; idx.count = ncs; C.charStrings = {n: i for i, n in enumerate(full[:ncs])}
+    assert all(g in records for g in new[ncs:]); idx.items = [idx.items[g] for g in new[:ncs]]; idx.count = ncs; C.charStrings = {n: i for i, n in enumerate(full[:ncs])}
     top.FDSelect.gidArray = [sel[g] for g in new[:ncs]]; top.FDSelect.format = 3 if ncs < 65536 and len(top.FDArray) < 256 else 4; top.numGlyphs = len(full)   # with VARC it only has to cover the CharStrings; FreeType 2.15 lacks format 4
     RG.extend(top.VarStore.otVarStore); f.setGlyphOrder(full); top.charset = full; log("regions", len(RG.idx), "vardata", len(RG.data))
     if TTF:
@@ -201,23 +201,23 @@ if __name__ == "__main__":
             if g not in records and G[g]: outline[g] = literal(G[g])
         if "cubic" not in sys.argv[6:]:
             uses = collections.defaultdict(list)
-            for g, (use, _) in records.items():
-                for u in use: uses[gid(u[0])].append((g, len(u[2]), u[2], u[3], u[5]))
+            for g, use in records.items():
+                for u in use: uses[gid(u[0])] += [(g, len(u[2]), u[2], u[3], u[5])] if u[0] in parts else []
+            uses = {i: u for i, u in uses.items() if u}
             outline = quad.convert(outline, list(RG.idx), uses, G, 2, 1)
         enc, shared = glyf.encode_all([outline[g] and outline[g] + (HW.get(g, 0), VO.get(g, 0)) for g in new], AXES, RG.tents(), "iup" in sys.argv[6:]); shapes = glyf.tables(enc, AXES, shared)
     # VARC
     v = ot.VARC(); v.Version = 0x00010000; v.Coverage = ot.Coverage(); go = sorted(records, key=back.get); v.Coverage.glyphs = [order[g] for g in go]; v.MultiVarStore = None; v.ConditionList = None
-    v.AxisIndicesList = ot.AxisIndicesList(); lists = collections.Counter(u[1] for r, _ in records.values() for u in r if u[1]); rank = {k: i for i, (k, _) in enumerate(lists.most_common())}
+    v.AxisIndicesList = ot.AxisIndicesList(); lists = collections.Counter(u[1] for r in records.values() for u in r if u[1]); rank = {k: i for i, (k, _) in enumerate(lists.most_common())}
     v.AxisIndicesList.Item = [[j + 1 for j in axes[k]] for k in rank]; v.VarCompositeGlyphs = ot.VarCompositeGlyphs(); R = v.VarCompositeGlyphs.VarCompositeGlyph = []
     for g in go:
-        L = []; use, own = records[g]
-        for key, l, A, t, _, _ in use:
+        L = []
+        for key, l, A, t, _, _ in records[g]:
             c = ot.VarComponent(); c.glyphName = names[gid(key) - NG]; c.flags = 0
             if t[0]: c.flags |= F.HAVE_TRANSLATE_X; c.transform.translateX = t[0]
             if t[1]: c.flags |= F.HAVE_TRANSLATE_Y; c.transform.translateY = t[1]
             if l: c.axisIndicesIndex = rank[l]; c.axisValues = tuple(A[j] / 16384 for j in axes[l])
             L.append(c)
-        if own: c = ot.VarComponent(); c.glyphName = order[g]; c.flags = 0; L.append(c)
         R.append(ot.VarCompositeGlyph(L))
     f["VARC"] = newTable("VARC"); f["VARC"].table = v; varc = f["VARC"].compile(f)
     if not TTF: shapes = dict(CFF2=f["CFF2"].compile(f), MAXP=(0x5000).to_bytes(4, "big") + len(full).to_bytes(3, "big"))
