@@ -1,0 +1,33 @@
+# written by hand after looking at the strokes that are left outside the parts; strokes.py reads it
+# signature: the segments of a contour (l line, c curve), turned as fit.rot() turns them
+# classes: features of the light master, separated by ';', each with its borders: a contour's class is its bin in each
+#   ang@W direction of the longest extent in degrees, 0 = lying, 90 = standing, counter-clockwise; W or more counts as minus 180
+#   len   extent along that direction        w, h  width and height        t, l  the smaller and the larger of w and h
+#   tall  1 if h > w        rect  1 if every edge is horizontal or vertical in both masters
+#   turn  which corners turn right, as bits in point order: tells an L from a U from a step, and which way it faces
+family	signature	classes	note
+Sans	llll	rect;tall;t:29.5,30.5;l:200,350,500,650,800	bars: upright rectangles apart from slanted ones, lying apart from standing, the two stem thicknesses of the light master (29, 30) apart from boxes and counters, then by length
+Sans	clcl	ang@172:20,45,62,80,100,118,135,158;len:110,160,230,330,480	dots and short strokes with two flat ends: by direction and length
+Sans	cccl	ang@172:20,45,62,80,100,118,135,158;len:110,160,230,330,480	long sweeps with one flat end: by direction and length
+Sans	ccclll	ang@172:20,45,62,80,100,118,135,158;len:110,160,230,330,480	sweeps with a square end: by direction and length
+Sans	llllllll	turn;w:300,600;h:300,600	eight-sided shapes: by which corners turn right (shape and orientation), then by size
+Sans	cccccl	w:60,150,300,450,600,750;h:60,150,300,450,600,750	long hooks: by width and height
+Sans	llllll	turn;w:300,600;h:300,600	corner strokes: by which corner turns right, then by size
+Sans	ccccclll	w:60,150,300,450,600,750;h:60,150,300,450,600,750	vertical stroke with a hook: by width and height
+Sans	clclll	ang@172:30,60,90,120,150;len:150,250,400,600	by direction and length, coarse
+Sans	cccllll	ang@172:30,60,90,120,150;len:150,250,400,600	by direction and length, coarse
+Sans	cclll	ang@172:30,60,90,120,150;len:150,250,400,600	by direction and length, coarse
+Serif	cclcl	ang@172:20,45,62,80,100,118,135,158;len:110,160,230,330,480	strokes with one flat end and a shaped end: by direction and length
+Serif	clcl	ang@172:20,45,62,80,100,118,135,158;len:110,160,230,330,480	dots and short strokes: by direction and length
+Serif	llll	rect;tall;t:35,70;l:200,350,500,650,800	bars: upright rectangles apart from slanted ones, lying apart from standing, thin and thick stems apart from boxes, then by length
+Serif	ccllll	w:60,150,300,450,600,750;h:60,150,300,450,600,750	by width and height
+Serif	clclll	w:60,150,300,450,600,750;h:60,150,300,450,600,750	by width and height
+Serif	clclllll	ang@172:20,45,62,80,100,118,135,158;len:110,160,230,330,480	by direction and length
+Serif	ccl	ang@172:20,45,62,80,100,118,135,158;len:110,160,230,330,480	by direction and length
+Serif	cllll	ang@172:30,60,90,120,150;len:150,250,400,600	by direction and length, coarse
+Serif	cclllcl	ang@172:30,60,90,120,150;len:150,250,400,600	by direction and length, coarse
+Serif	clcllllll	ang@172:30,60,90,120,150;len:150,250,400,600	by direction and length, coarse
+Serif	clllllll	ang@172:30,60,90,120,150;len:150,250,400,600	by direction and length, coarse
+Serif	cllllllll	w:60,150,300,450,600,750;h:60,150,300,450,600,750	by width and height
+Serif	clcll	ang@172:30,60,90,120,150;len:150,250,400,600	by direction and length, coarse
+Serif	cllllll	w:60,150,300,450,600,750;h:60,150,300,450,600,750	by width and height

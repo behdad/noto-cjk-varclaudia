@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build and check one family, as OTF and TTF.
-# usage: build.sh Sans|Serif [first step: extract|label|parse|choose|build|check|renderers]
+# usage: build.sh Sans|Serif [first step: extract|label|parse|choose|strokes|build|check|renderers]
 # Needs a clone of notofonts/noto-cjk in noto-cjk/, and FONTTOOLS and HARFBUZZ (with its build/) if not in the home folder.
 # The last step needs a HarfBuzz with FreeType and Fontations.  Set FREETYPE to the folder of a libfreetype to use instead
 # of the installed one.
@@ -17,7 +17,8 @@ FUNCS=${r%:*} LIMIT=${r#*:} LD_LIBRARY_PATH=${FREETYPE:+$FREETYPE:}$LD_LIBRARY_P
 case $FROM in extract) python3 $T/extract.py $(src jp) $W/$F.pkl;&
 label) python3 $T/labels.py $W/$F.pkl $W/$F.lab.pkl $(for r in jp kr sc tc hk; do src $r; done);&
 parse) python3 $T/parse.py $W/$F.pkl $W/$F.lab.pkl $H/data/ids.txt $W/$F.nodes.pkl;&
-choose) nice python3 $T/choose.py $W/$F.pkl $W/$F.nodes.pkl $W/$F.plan.pkl 2;&
+choose) nice python3 $T/choose.py $W/$F.pkl $W/$F.nodes.pkl $W/$F.choice.pkl 2;&
+strokes) nice python3 $T/strokes.py $F $W/$F.pkl $W/$F.choice.pkl $H/data/stroke-classes.tsv $W/$F.plan.pkl 2;&
 build) both build;&
 check|renderers) for x in compare shape; do [ $W/$x -nt $T/$x.cc ] || { c++ -O2 -std=c++17 -I$HB/src $T/$x.cc -o $W/$x.$F -L$HB/build/src -lharfbuzz -Wl,-rpath,$HB/build/src -lpthread; mv $W/$x.$F $W/$x; }; done
 [ $FROM = renderers ] || both check; both render;;
