@@ -120,8 +120,9 @@ So the fonts are the deliverable, and the scripts are the scratchpad they were m
 
 ## `CFF2` or `GLYF`
 
-A part has about 50 variation regions: up to 16 axes, each in two directions, alone and combined with the weight. A
-kanji uses only some of them, on average 8.6 axes per part in Sans and 8.0 in Serif.
+A part has up to 16 axes, each in two directions, alone and combined with the weight. That makes 33 variation regions
+per part on average. The parts that are used most have more, so a part drawn for a kanji has about 50. The kanji sets
+only some of the axes, on average 8.7 per part in Sans and 8.1 in Serif.
 
 - In `CFF2`, a glyph lists the deltas of all regions before each `blend` operator, so a renderer has to read them all,
   even those multiplied by zero. Drawing all Sans glyphs means reading 546 million numbers, against 22 million in the
@@ -138,9 +139,9 @@ Other findings:
   the cubics qualify. Limits of 2.5 or 3 units would drop only 1–4% more of the parts' data.
 - Tighter region lists would not help `CFF2` much. Each part already lists only the regions it uses. Of its deltas, 17%
   (Sans) and 31% (Serif) are zero, but one list per contour would save less than 1% of them, because nearly every region
-  moves every contour, and the lists would take more bytes than that. Even one list per number, without counting the
-  lists, would save 0.1 and 0.6 MB, and 19% and 32% of the numbers read. The rest of the waste is in axes that a kanji
-  leaves at zero, which only skipping can avoid.
+  moves every contour, and the lists would take more bytes than that. Even one list per number would save only 0.1 and
+  0.6 MB, counting 3 bytes to select each list but not the lists themselves, and 18% and 31% of the numbers read. The
+  rest of the waste is in axes that a kanji leaves at zero, which only skipping can avoid.
 - Leaving out `GVAR` deltas that can be interpolated from their neighbours saves 2.3% for Sans and 0.8% for Serif (1.5%
   and 0.1% in WOFF2), but makes drawing 22–40% slower. The fonts contain all deltas; `iup` as an argument of
   `tools/build.py` makes the smaller version.
@@ -236,8 +237,8 @@ Fontations, with the [changes above](#changes-in-the-renderers); without fontati
 through skrifa. Set `FREETYPE` to the folder of a `libfreetype` to use that one instead of the installed one.
 
 The fonts go to `fonts/` and intermediate files to `work/` (about 750 MB); git ignores both. To start from a later
-step, name it: `./build.sh Sans build` rebuilds the font from the saved fit. The `choose` step takes several
-minutes on a 24-core machine; the others are much faster. `JOBS` sets the number of worker processes.
+step, name it: `./build.sh Sans build` rebuilds the font from the saved fit. The `choose` step takes 7 to 9 minutes
+on a 12-core machine; the others are much faster. `JOBS` sets the number of worker processes.
 
 `./proof.sh` renders the samples above (it also needs ImageMagick), and `./package.sh` repeats the checks and stages
 the release files in `dist/`.
@@ -256,7 +257,7 @@ the release files in `dist/`.
 
 ## Status
 
-- Sans is still short of the 40% size target. `VARC` is two thirds of the Sans OTF; 62% of its references are to
+- Sans is still short of the 40% size target. `VARC` is two thirds of the Sans OTF; 61% of its references are to
   single strokes, and 6,282 Sans glyphs still carry some outline of their own.
 - The parts are chosen before the single strokes are fitted a second time, so against stroke prices that are too high.
 - The parts were chosen by their size in `CFF2`; choosing them separately for the TTF could make it smaller.
