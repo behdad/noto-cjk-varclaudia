@@ -327,6 +327,9 @@ building both families at the same time, with 12 processes each, takes about an 
 for Serif. Nearly half of that is `assign.py` and a quarter `choose.py`; writing and checking the fonts takes about 2
 minutes. `JOBS` sets the number of worker processes for most steps.
 
+Builds on the same machine give the same fonts, byte for byte. The fonts of release 0.5.1 were built before that was so;
+a new build differs from them by up to 0.5% in size.
+
 `./proof.sh` renders the samples above (it also needs ImageMagick), and `./package.sh` repeats the checks and stages
 the release files in `dist/` (it also needs the Python module `brotli`).
 
