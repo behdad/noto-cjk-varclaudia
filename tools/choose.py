@@ -61,7 +61,7 @@ def partjob(a):
     return key, nodes, models, use
 
 if __name__ == "__main__":
-    nw = 22; ng = len(G)
+    nw = int(os.environ.get("JOBS", 22)); ng = len(G)
     with Pool(nw) as p: r = p.map(litjob, [range(i, min(i + 500, ng)) for i in range(0, ng, 500)])
     LIT = [x for y in r for x in y]; log("literal estimate", round(sum(map(sum, LIT))), "original", sum(ORIG))
     inpart = {n[0] for n in N}; by = collections.defaultdict(list)

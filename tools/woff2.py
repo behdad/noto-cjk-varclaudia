@@ -8,5 +8,5 @@ def pack(a):
     return "%s %d -> %d bytes, %.1f%%, %.0f s%s" % (os.path.basename(src), os.path.getsize(src), os.path.getsize(dst), 100 * os.path.getsize(dst) / os.path.getsize(src), time.time() - t, ", TABLES DIFFER: %s" % same if same else "")
 if __name__ == "__main__":
     os.makedirs(sys.argv[1], exist_ok=True)
-    with Pool(6) as p:
+    with Pool(int(os.environ.get("JOBS", 6))) as p:
         for r in p.imap(pack, [(s, sys.argv[1]) for s in sys.argv[2:]]): print(r, flush=True)

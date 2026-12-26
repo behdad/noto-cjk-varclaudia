@@ -5,7 +5,7 @@ contours M[0] the default positions and M[1:] the deltas of each region.  Contou
 each "l" is one point, each "c" two cubic off-curve points and one on-curve point, and each "q" one off and one on.
 Contours are reversed, because TrueType fills to the right of the path and CFF2 to the left.
 Renderers move an outline by xMin minus the left side bearing, so the caller must use the returned bounds for HMTX."""
-import struct, collections, itertools, numpy as np
+import os, struct, collections, itertools, numpy as np
 from multiprocessing import Pool
 from quad import LEN
 from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphCoordinates, flagOnCurve, flagCubic
@@ -47,7 +47,7 @@ def encode_all(jobs, axes, regions, sparse):
     """jobs: one (signatures, M, region ids, advance delta, origin delta) or None per glyph; regions: the (min, peak, max) of each axis by name"""
     tup = [TupleVariation(r, []).compileCoord(axes) for r in regions]; assert len(set(tup)) == len(tup) < 4096; shared = {c: i for i, c in enumerate(tup)}
     wght = regions[0]; todo = [(g, (j[0], j[1], [regions[i] for i in j[2]], j[3], j[4], wght)) for g, j in enumerate(jobs) if j]; out = [NONE] * len(jobs)
-    with Pool(12, setup, (axes, shared, sparse)) as p:
+    with Pool(int(os.environ.get("JOBS", 12)), setup, (axes, shared, sparse)) as p:
         for (g, _), e in zip(todo, p.imap(encode, (j for _, j in todo), 64)): out[g] = e
     return out, tup
 

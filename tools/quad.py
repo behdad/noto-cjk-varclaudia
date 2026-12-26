@@ -3,7 +3,7 @@
 A quadratic has one control point fewer, which also saves its deltas in all regions.  The best control point,
 (3 (P1 + P2) - P0 - P3) / 4, is linear in the cubic's points, so it can be applied to each row of a part: the default
 outline and the deltas.  Signatures then contain "q" as well: one off-curve and one on-curve point."""
-import numpy as np
+import os, numpy as np
 from multiprocessing import get_context
 LEN = dict(l=1, q=2, c=3); t = np.linspace(0, 1, 33)[:, None]; B = np.hstack([(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3])
 
@@ -91,7 +91,7 @@ def own(job): (sigs, M, _), tol = job; S = np.array([[1, 0], [1, 1.]]); return m
 def convert(outlines, keys, uses, G, tol, owntol):
     """outlines: one (signatures, M, region ids) or None per glyph; uses: glyph -> [(original glyph, axes, values, translation, contours)] for parts"""
     global GL; GL = G; out = list(outlines); P = sorted((i for i in uses if "c" in "".join(out[i][0])), key=lambda i: -len(uses[i])); O = [i for i, x in enumerate(out) if x and i not in uses and "c" in "".join(x[0])]
-    with get_context("fork").Pool(12) as p:
+    with get_context("fork").Pool(int(os.environ.get("JOBS", 12))) as p:
         for i, r in zip(P, p.imap(part, ((out[i][:2] + ([keys[k] for k in out[i][2]],), uses[i], tol) for i in P))): out[i] = r + (out[i][2],)
         for i, r in zip(O, p.imap(own, ((out[i], owntol) for i in O), 100)): out[i] = r + (out[i][2],)
     n = lambda L: sum(x[0].count("c") if isinstance(x[0], str) else "".join(x[0]).count("c") for x in L if x); print("cubics", n(outlines), "->", n(out), "in parts", n(outlines[i] for i in P), "->", n(out[i] for i in P), flush=True); return out
