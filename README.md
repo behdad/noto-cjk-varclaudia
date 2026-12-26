@@ -51,9 +51,19 @@ Every glyph was checked at four weights in these renderers:
 
 The demo page was also tested in a custom Chromium build with
 [CL 9046265](https://chromium-review.googlesource.com/c/chromium/src/+/9046265/1) and the patches it lists, with all four
-WOFF2 files. Stock browsers reject the fonts.
+WOFF2 files. Stock browsers reject the fonts. In that build, without hinting, a page of 1,000 characters at weight 250
+was compared with the same page in the original font: at most 0.0006% of the pixels differ by more than half the range
+from white to black. Between the original OTF and TTF it is 0.0003%.
+
+The fonts have no hinting of their own: no `CFF2` stem hints and no TrueType instructions. Where hinting is on, as it is
+by default on Linux, skrifa draws `VARC` glyphs through its automatic hinter. That needs
+[fontations PR 2597](https://github.com/googlefonts/fontations/pull/2597): without it, the OTFs lose the kanji that have
+no charstring, 2,151 in Sans and 2,179 in Serif. The TTFs are not affected.
 
 FreeType does not read `VORG`, so its vertical origins differ from the other two, for the original OTF as well.
+
+The Sans fonts take their line metrics from the original OTF (ascender 1160, descender −288). The original Sans TTF has
+1000 and −200 in `hhea`, so lines of text sit differently than with that file.
 
 ## The name
 
