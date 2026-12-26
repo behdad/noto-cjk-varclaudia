@@ -113,15 +113,19 @@ Time to draw every glyph once at weight 400, without rasterizing, in millisecond
 
 | | | Original OTF | VARClaudia OTF | | Original TTF | VARClaudia TTF | |
 |---|---|---:|---:|---:|---:|---:|---:|
-| Sans | HarfBuzz | 168 | 2,655 | 15.8× | 75 | 652 | 8.7× |
+| Sans | HarfBuzz | 91 | 970 | 10.7× | 71 | 655 | 9.3× |
 | | FreeType | 321 | 2,775 | 8.6× | 148 | 1,137 | 7.7× |
 | | skrifa | 177 | 3,260 | 18.4× | 118 | 923 | 7.8× |
-| Serif | HarfBuzz | 318 | 4,155 | 13.1× | 115 | 840 | 7.3× |
+| Serif | HarfBuzz | 166 | 1,380 | 8.3× | 105 | 846 | 8.1× |
 | | FreeType | 497 | 4,183 | 8.4× | 226 | 1,485 | 6.6× |
 | | skrifa | 332 | 5,149 | 15.5× | 178 | 1,178 | 6.6× |
 
 These are medians of three runs of HarfBuzz's `hb-draw-all`, made with `tools/bench.py`. The VARClaudia fonts have about
 2,100 glyphs more, the parts, which are also drawn. The original TTFs have quadratic curves.
+
+The HarfBuzz rows are with [PR 7072](https://github.com/harfbuzz/harfbuzz/pull/7072), which reads runs of numbers in a
+charstring at once and skips the regions that a glyph leaves at zero. Without it, the OTFs take 149 and 2,412 ms (Sans)
+and 284 and 3,750 ms (Serif).
 
 Rasterizing costs the same as for the original at small sizes, and up to 25% more at 128 pixels. FreeType, average
 microseconds per glyph, unhinted, at weight 400 (`ftbench`):
