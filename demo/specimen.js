@@ -20,7 +20,7 @@ const examples = [
   ["zh-Hant", "骨直令", "Chinese (Traditional)"],
   ["ja", "鷹鑑響", "Many parts"],
   ["ko", "한국어", "Hangul"],
-  ["ja", "ひらがな", "Kana"],
+  ["ja", "ひかり", "Kana"],
 ];
 for (const [lang, text, label] of examples) {
   const figure = document.createElement("figure");
