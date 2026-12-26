@@ -13,6 +13,8 @@ The fonts are the product; the scripts only have to build them. Read [README.md]
 - One font per family has all regional forms, with Japanese as the default. Keep `VORG` in the TTFs as well.
 - In `GLYF`, the bounding box is that of all points of the default master, control points included, and the left side
   bearing equals its xMin.
+- Browsers pass web fonts through OTS, which can drop or rewrite tables. When the tables change, compare what OTS writes
+  with the font, and look at horizontal and vertical text in Chromium.
 - Measure speed with nothing else running, in HarfBuzz, FreeType and skrifa (`tools/bench.py`).
 - The charts in `README.md` are drawn from its tables. When the numbers change, run `python3 tools/charts.py README.md
   proofs`.

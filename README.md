@@ -71,8 +71,9 @@ current version of [OTS](https://github.com/khaledhosny/ots/pull/326), the sanit
 reject them. In that build, without hinting, a page of 1,000 characters at weight 250 was compared with the same page in
 the original font: at most 0.0008% of the pixels differ by more than half the range from white to black. The original
 OTF and TTF differ from each other by up to 0.0006%. The original Sans TTF was moved by one pixel for this, because its
-line metrics differ (see below). The WOFF2 files give the same pictures as the uncompressed fonts. OTS writes `LOCA` at
-full length, so Chromium's renderer never gets the short one.
+line metrics differ (see below). The WOFF2 files give the same pictures as the uncompressed fonts. Vertical text
+and printing to PDF were checked by eye. OTS writes `LOCA` at full length, so Chromium's renderer never gets the short
+one.
 
 The fonts have no hinting of their own: no `CFF2` stem hints and no TrueType instructions. Where hinting is on, as it is
 by default on Linux, skrifa draws `VARC` glyphs through its automatic hinter.
@@ -195,7 +196,9 @@ Other findings:
   a regional form, and each has a lookup of its own for its exceptions. With the glyphs of the two steps next to each
   other, `GSUB` and `GPOS` together take less than half the space they take in the original. Text in Chinese and Korean
   takes a little longer to shape ([details](#speed)).
-- The TTFs keep `VORG`, which HarfBuzz and skrifa use for TrueType outlines too.
+- The TTFs keep `VORG`, which HarfBuzz, skrifa and Chromium use for TrueType outlines too, although the standard says to
+  ignore it there. Chromium needs it to place kanji in vertical text, because `GLYF` has no bounding box for a glyph
+  made of parts.
 
 ## Speed
 
@@ -263,8 +266,8 @@ So in skrifa, the time saved in decoding the TTF pays for the slower drawing of 
 
 ## Changes in the renderers
 
-This work led to the following changes. The speeds and checks in this document are with all of them, except for HarfBuzz
-7084, which came later, and the test in Chromium.
+This work led to the following changes. The speeds in this document are with all of them, except for HarfBuzz 7084, which
+came later.
 
 | | | |
 |---|---|---|
@@ -287,7 +290,7 @@ This work led to the following changes. The speeds and checks in this document a
 | | [2597](https://github.com/googlefonts/fontations/pull/2597) | gives glyphs without a charstring to the automatic hinter; without it, hinted text in the OTFs loses nearly all glyphs made of parts |
 | | [2602](https://github.com/googlefonts/fontations/pull/2602) | treats glyphs past the end of `LOCA` as empty |
 | fontTools | [4610](https://github.com/fonttools/fonttools/pull/4610) | reads `LOCA` and `GVAR` tables that end before the last glyph; without it, the TTFs can't be subset |
-| OTS | [326](https://github.com/khaledhosny/ots/pull/326) | adds to the support for `VARC` and the 24-bit tables: `LOCA` and `GVAR` can end early, fonts with `CFF2` keep `VORG`, and their variation stores can have more than 65,535 bytes |
+| OTS | [326](https://github.com/khaledhosny/ots/pull/326) | adds to the support for `VARC` and the 24-bit tables: `LOCA` and `GVAR` can end early, all fonts keep `VORG`, and `CFF2` variation stores can have more than 65,535 bytes |
 
 The changes for speed don't alter any outline. HarfBuzz 7084 and FreeType 497, 498, 501 and 502 make a difference only
 for other fonts.
