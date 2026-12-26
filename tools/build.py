@@ -1,6 +1,8 @@
-"""Write the VARC OTF.  usage: build.py ORIGINAL.otf GLYPHS.pkl PLAN.pkl OUT.otf MAP [speed]
+"""Write the VARC font, with CFF2 outlines if OUT ends in .otf, or cubic GLYF outlines if it ends in .ttf.
+usage: build.py ORIGINAL.otf GLYPHS.pkl PLAN.pkl OUT MAP [speed] [iup]
 MAP receives the new glyph ID of every original glyph, as native uint32s, for the checkers.
 speed: compile with fontTools' OPTIMIZE_FONT_SPEED, which writes one run of axis values per component.
+iup: leave out GVAR deltas that follow from their neighbours: 1-2% smaller, but 13-34% slower to draw.
 
 Glyph order: .notdef; glyphs with varying or unusual metrics; other glyphs not 1000 wide; parts; 1000-wide
 glyphs without a character; the rest by character; and last, by character, composites that no layout table
@@ -11,9 +13,10 @@ from fontTools.ttLib.tables import otTables as ot, _f_v_a_r
 from fontTools.misc.psCharStrings import T2CharString
 from fontTools.cffLib import FontDict, PrivateDict
 from fit import rot, refcost
+import glyf
 T0 = time.time()
 def log(*a): print("[%4.0fs]" % (time.time() - T0), *a, flush=True)
-NAX = 16; F = ot.VarComponentFlags
+NAX = 16; AXES = ["wght"] + ["C%03d" % i for i in range(NAX)]; F = ot.VarComponentFlags
 
 def num(v):
     v = int(v)
@@ -64,37 +67,40 @@ class Regions:
     def __init__(self): self.r = {(): 0}; self.reg = [("w",)]; self.idx = {("w",): 0}; self.data = {(0,): 0}
     def region(self, k): return self.idx.setdefault(k, len(self.idx))
     def vs(self, l): return self.data.setdefault(tuple(l), len(self.data))
+    def tents(self):
+        """axis -> (start, peak, end) for each region"""
+        out = []
+        for k in self.idx:
+            t = {"wght": (0, 1, 1)} if "w" in k else {}
+            if len(k) >= 3: p = k[1] / 16384; t[AXES[1 + k[0]]] = (0, p, p) if k[2] > 0 else (-p, -p, 0)
+            out.append(t)
+        return out
     def extend(self, store):
         axes = 1 + NAX
-        def reg(k):
+        def reg(t):
             r = ot.VarRegion(); r.VarRegionAxis = []
-            for a in range(axes):
-                x = ot.VarRegionAxis(); x.StartCoord = x.PeakCoord = x.EndCoord = 0
-                if a == 0 and "w" in k: x.PeakCoord = x.EndCoord = 1
-                if a and len(k) >= 3 and k[0] == a - 1:
-                    p = k[1] / 16384
-                    if k[2] > 0: x.PeakCoord = x.EndCoord = p
-                    else: x.StartCoord = x.PeakCoord = -p
-                r.VarRegionAxis.append(x)
+            for a in AXES: x = ot.VarRegionAxis(); x.StartCoord, x.PeakCoord, x.EndCoord = t.get(a, (0, 0, 0)); r.VarRegionAxis.append(x)
             return r
-        store.VarRegionList.Region = [reg(k) for k in self.idx]; store.VarRegionList.RegionAxisCount = axes; store.VarRegionList.RegionCount = len(self.idx)
+        store.VarRegionList.Region = [reg(t) for t in self.tents()]; store.VarRegionList.RegionAxisCount = axes; store.VarRegionList.RegionCount = len(self.idx)
         store.VarData = []
         for l in self.data:
             v = ot.VarData(); v.ItemCount = 0; v.NumShorts = 0; v.VarRegionIndex = list(l); v.VarRegionCount = len(l); v.Item = []; store.VarData.append(v)
         store.VarDataCount = len(store.VarData)
 
 def component(m, RG):
+    """signatures, rows and region ids of a part; see charstring()"""
     sigs, c, Dp, Dn, P, _ = m; n = len(c) // 4; sp = lambda v: (v[:2 * n].reshape(n, 2), v[2 * n:].reshape(n, 2)); L, H = sp(np.asarray(c, int)); rows = [L, H - L]; ids = [RG.region(("w",))]
     for j, p in enumerate(P):
         for D, s in ((Dp[j], 1), (Dn[j], -1)):
             l, h = sp(np.asarray(D, int))
             if l.any(): rows.append(l); ids.append(RG.region((j, p, s)))
             if (h - l).any(): rows.append(h - l); ids.append(RG.region((j, p, s, "w")))
-    o = np.argsort(ids); return charstring(sigs, np.array([rows[0]] + [rows[1 + i] for i in o]), RG.vs(sorted(ids)))
+    o = np.argsort(ids); return sigs, np.array([rows[0]] + [rows[1 + i] for i in o]), sorted(ids)
 
 def literal(cs):
+    """the same for contours of the original"""
     sigs = [c[0] for c in cs]; L = np.concatenate([c[1] for c in cs]).round().astype(int); H = np.concatenate([c[2] for c in cs]).round().astype(int)
-    return charstring(sigs, np.array([L, H - L]), 0)
+    return sigs, np.array([L, H - L]), [0]
 
 def widen(font):
     """every variation region list must cover the new axes"""
@@ -164,9 +170,9 @@ if __name__ == "__main__":
     src, gl, plan, dst, mapfile = sys.argv[1:6]
     D = pickle.load(open(gl, "rb")); G, ORIG = D["glyphs"], D["bytes"]; PL = pickle.load(open(plan, "rb")); log("loaded")
     f = TTFont(src, lazy=True, recalcBBoxes=False, recalcTimestamp=False); f.cfg[OPTIMIZE_FONT_SPEED] = "speed" in sys.argv[6:]; order = list(f.getGlyphOrder()); NG = len(order)
-    gids = {}; comps = []; records = {}; cs = {}; RG = Regions(); stat = collections.Counter(); models = PL["models"]; sm = PL["smodels"]
+    gids = {}; comps = []; outline = [None] * NG; TTF = dst.endswith(".ttf"); records = {}; cs = {}; RG = Regions(); stat = collections.Counter(); models = PL["models"]; sm = PL["smodels"]
     def gid(key):
-        if key not in gids: gids[key] = NG + len(comps); comps.append(component(models[key] [1:] if isinstance(key, int) else sm[key[0]][key[1]], RG))
+        if key not in gids: gids[key] = NG + len(comps); outline.append(component(models[key] [1:] if isinstance(key, int) else sm[key[0]][key[1]], RG)); sigs, M, ids = outline[-1]; comps.append(charstring(sigs, M, RG.vs(ids)))
         return gids[key]
     est = 0
     for g, pl in PL["plan"].items():
@@ -178,8 +184,9 @@ if __name__ == "__main__":
             s = PL["strokes"].get((g, j))
             if s: wd = 0; use.append((s[0], s[1], s[2], s[3], 9 + s[1]))
             else: rest.append(j)
-        lit = literal([G[g][j] for j in rest]) if rest else b""
-        if not use or sum(u[4] for u in use) + len(lit) + 6 + (4 if rest else 0) >= ORIG[g]: stat["kept"] += 1; continue
+        lit = charstring(*literal([G[g][j] for j in rest])[:2], 0) if rest else b""
+        if not use or sum(u[4] for u in use) + len(lit) + 6 + (4 if rest else 0) >= ORIG[g]: stat["kept"] += 1; continue      # the same choice for both formats
+        if rest: outline[g] = literal([G[g][j] for j in rest])
         records[g] = use, bool(rest); cs[g] = lit; stat["composite"] += 1; stat["with own contours"] += bool(rest); stat["refs"] += len(use)
         for u in use: gid(u[0])
     log("glyphs", dict(stat), "component glyphs", len(comps), "bytes", sum(map(len, comps)), "own-contour bytes", sum(map(len, cs.values())))
@@ -196,6 +203,10 @@ if __name__ == "__main__":
     assert all(g in pure for g in new[ncs:]); idx.items = [idx.items[g] for g in new[:ncs]]; idx.count = ncs; C.charStrings = {n: i for i, n in enumerate(full[:ncs])}
     top.FDSelect.gidArray = [sel[g] for g in new[:ncs]]; top.FDSelect.format = 3 if ncs < 65536 and len(top.FDArray) < 256 else 4; top.numGlyphs = len(full)   # with VARC it only has to cover the CharStrings; FreeType 2.15 lacks format 4
     RG.extend(top.VarStore.otVarStore); f.setGlyphOrder(full); top.charset = full; log("regions", len(RG.idx), "vardata", len(RG.data))
+    if TTF:
+        for g in range(NG):
+            if g not in records and G[g]: outline[g] = literal(G[g])
+        enc, shared = glyf.encode_all([outline[g] and outline[g] + (HW.get(g, 0), VO.get(g, 0)) for g in new], AXES, RG.tents(), "iup" in sys.argv[6:]); shapes = glyf.tables(enc, AXES, shared)
     # VARC
     v = ot.VARC(); v.Version = 0x00010000; v.Coverage = ot.Coverage(); go = sorted(records, key=back.get); v.Coverage.glyphs = [order[g] for g in go]; v.MultiVarStore = None; v.ConditionList = None
     v.AxisIndicesList = ot.AxisIndicesList(); lists = collections.Counter(u[1] for r, _ in records.values() for u in r if u[1]); rank = {k: i for i, (k, _) in enumerate(lists.most_common())}
@@ -210,12 +221,17 @@ if __name__ == "__main__":
             L.append(c)
         if own: c = ot.VarComponent(); c.glyphName = order[g]; c.flags = 0; L.append(c)
         R.append(ot.VarCompositeGlyph(L))
-    f["VARC"] = newTable("VARC"); f["VARC"].table = v; cff = f["CFF2"].compile(f); varc = f["VARC"].compile(f); log("CFF2", len(cff), "VARC", len(varc))
+    f["VARC"] = newTable("VARC"); f["VARC"].table = v; varc = f["VARC"].compile(f)
+    if not TTF: shapes = dict(CFF2=f["CFF2"].compile(f), MAXP=(0x5000).to_bytes(4, "big") + len(full).to_bytes(3, "big"))
+    log({t: len(d) for t, d in shapes.items()}, "VARC", len(varc))
     # everything else
     from fontTools.ttLib.reorderGlyphs import reorderGlyphs
     from fontTools.ttLib.tables.DefaultTable import DefaultTable
     def setraw(t, data): x = DefaultTable(t); x.data = bytes(data); h.tables[t] = x
-    hm, vm = h["hmtx"].metrics, h["vmtx"].metrics
+    hm, vm = dict(h["hmtx"].metrics), dict(h["vmtx"].metrics)
+    if TTF:                                                              # side bearings belong to the outline in GLYF, not to the composite
+        vorg = h["VORG"]; top = lambda n: vorg.VOriginRecords.get(n, vorg.defaultVertOriginY)
+        for n, e in zip(full, enc): hm[n] = hm.get(n, (1000, 0))[0], e.xMin; vm[n] = vm.get(n, (1000, 0))[0], top(n) - e.yMax
     for low, up, m in (("hhea", "HHEA", hm), ("vhea", "VHEA", vm)):      # long metrics up to the last glyph that differs from the final one
         a = [m.get(n, (1000, 0)) for n in full]; k = len(a)
         while k > 1 and a[k - 2][0] == a[-1][0]: k -= 1
@@ -243,6 +259,8 @@ if __name__ == "__main__":
         for i in range(NAX): ins.coordinates["C%03d" % i] = 0
     packed = {t: h[t].compile(h) for t in h.keys() if t != "GlyphOrder" and type(h[t]) is not DefaultTable and t != "head"}; hd = f.reader["head"]
     for t, data in packed.items(): setraw(t, data)
-    setraw("head", hd); setraw("MAXP", (0x5000).to_bytes(4, "big") + len(full).to_bytes(3, "big")); setraw("CFF2", cff); setraw("VARC", varc)
+    shapes["VARC"] = varc; shapes["head"] = hd[:50] + b"\0\1" + hd[52:] if TTF else hd     # long LOCA offsets
+    for t, data in shapes.items(): setraw(t, data)
+    if TTF: h.sfntVersion = "\0\1\0\0"
     log({t: (len(f.reader[t]) if t in f.reader else 0, len(d)) for t, d in packed.items() if t in ("cmap", "GSUB", "GPOS", "GDEF", "HVAR", "VVAR", "VORG", "BASE")})
     np.array([back[g] for g in range(NG)], np.uint32).tofile(mapfile); h.save(dst); a, b = os.path.getsize(dst), os.path.getsize(src); log(dst, a, "was", b, "= %.1f%%" % (100 * a / b))
