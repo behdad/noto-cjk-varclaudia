@@ -20,12 +20,12 @@ each other, on average 8.48 in Sans and 9.58 in Serif. What several kanji have i
 | Noto Serif CJK JP, TTF | 59,929,612 | 13,836,252 | 23.1% | 21,615,080 | 10,119,476 | 46.8% |
 
 Sizes are in bytes. **The price is speed:** in [skrifa](https://github.com/googlefonts/fontations), which Chrome uses,
-the OTFs take 7 to 9 times as long to draw as the original OTFs, and the TTFs 5 times as long as the original TTFs
+the OTFs take 5 to 6 times as long to draw as the original OTFs, and the TTFs 5 times as long as the original TTFs
 ([details](#speed)). All timings here are with the pull requests and merge requests listed [at the
 end](#changes-in-the-renderers).
 
 The OTF and the TTF are built from the same parts, within the same error limit. **The TTF is the better choice**,
-because it draws 1.7 to 2.7 times as fast as the OTF.
+because it draws 1.7 to 2.1 times as fast as the OTF.
 
 **[Try them in the browser](https://behdad.github.io/noto-cjk-varclaudia/)** (needs a custom Chromium build, see below;
 others show images) or [download the fonts](https://github.com/behdad/noto-cjk-varclaudia/releases/latest).
@@ -212,10 +212,10 @@ Time to draw every glyph of the original once at weight 400, without rasterizing
 
 | | | Original OTF | VARClaudia OTF | | Original TTF | VARClaudia TTF | |
 |---|---|---:|---:|---:|---:|---:|---:|
-| Sans | skrifa | 154 | 1,319 | 8.5× | 101 | 542 | 5.4× |
+| Sans | skrifa | 157 | 941 | 6.0× | 102 | 543 | 5.3× |
 | | HarfBuzz | 93 | 950 | 10.3× | 66 | 496 | 7.5× |
 | | FreeType | 239 | 1,068 | 4.5× | 126 | 613 | 4.9× |
-| Serif | skrifa | 284 | 1,942 | 6.8× | 153 | 713 | 4.7× |
+| Serif | skrifa | 290 | 1,355 | 4.7× | 154 | 719 | 4.7× |
 | | HarfBuzz | 172 | 1,371 | 8.0× | 99 | 656 | 6.6× |
 | | FreeType | 358 | 1,559 | 4.3× | 190 | 811 | 4.3× |
 
@@ -261,7 +261,7 @@ original:
 | Sans | 112 ms, 1.70 µs | 56 ms, 0.86 µs | 51% | 177 ms, 2.69 µs | 61 ms, 0.93 µs | 34% |
 | Serif | 191 ms, 2.92 µs | 73 ms, 1.11 µs | 38% | 294 ms, 4.49 µs | 76 ms, 1.16 µs | 26% |
 
-So in skrifa, the time saved in decoding the TTF pays for the slower drawing of the first 17,200 (Sans) or 25,500
+So in skrifa, the time saved in decoding the TTF pays for the slower drawing of the first 17,200 (Sans) or 25,300
 (Serif) different glyphs.
 
 ## Changes in the renderers
@@ -284,7 +284,8 @@ came later.
 | | [497](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/497) | prefers `HMTX` and `VMTX` to `hmtx` and `vmtx` in fonts without `GLYF` too, if a font has both |
 | | [498](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/498) | supports `FDSelect` format 4, for `CFF2` fonts with more than 65,535 charstrings and several font dictionaries |
 | | [501](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/501), [502](https://gitlab.freedesktop.org/freetype/freetype/-/merge_requests/502) | fix two bugs in loading version 2 of `avar` |
-| skrifa | [2598](https://github.com/googlefonts/fontations/pull/2598), [2600](https://github.com/googlefonts/fontations/pull/2600) | the same two changes for `CFF2` as in HarfBuzz |
+| skrifa | [2598](https://github.com/googlefonts/fontations/pull/2598), [2600](https://github.com/googlefonts/fontations/pull/2600), [2605](https://github.com/googlefonts/fontations/pull/2605) | the same two changes for `CFF2` as in HarfBuzz, and visits only the axes that a region uses |
+| | [2606](https://github.com/googlefonts/fontations/pull/2606), [2607](https://github.com/googlefonts/fontations/pull/2607) | reads numbers of one byte in a `CFF2` charstring eight at a time, and multiplies whole-number deltas without rounding |
 | | [2601](https://github.com/googlefonts/fontations/pull/2601), [2604](https://github.com/googlefonts/fontations/pull/2604) | faster `GVAR` deltas, and less work to rule out the regions that a glyph leaves at zero |
 | | [2599](https://github.com/googlefonts/fontations/pull/2599) | keeps the fractions of interpolated `CFF2` coordinates, as FreeType does |
 | | [2597](https://github.com/googlefonts/fontations/pull/2597) | gives glyphs without a charstring to the automatic hinter; without it, hinted text in the OTFs loses nearly all glyphs made of parts |
