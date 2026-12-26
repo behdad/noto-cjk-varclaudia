@@ -8,6 +8,7 @@ beyond the tolerance are refitted as separate clusters.
 """
 import numpy as np, collections
 from scipy.optimize import linear_sum_assignment
+from fontTools.ttLib.tables.TupleVariation import TupleVariation
 
 def rot(sig):
     r = [sig[i:] + sig[:i] for i in range(len(sig))]; m = min(r)
@@ -81,7 +82,13 @@ def litcost(c):
     n = Coster([c[0]]); return n(np.concatenate([c[1] - c[1][0], c[2] - c[1][0]]).ravel()) + 1.5
 
 def refcost(words, byts):
-    return 1 + 3 + (1 if words + byts else 0) + (1 + 2 * words if words else 0) + (1 + byts if byts else 0) + 4
+    """bytes of a reference, from its number of axis values alone: flags 1, glyph 2, axis list 1, one run for
+    each size of value, translation 4.  Used while fitting; the choices are made with refbytes()."""
+    return 1 + 2 + (1 if words + byts else 0) + (1 + 2 * words if words else 0) + (1 + byts if byts else 0) + 4
+
+def refbytes(A, t=(1, 1)):
+    """the bytes of a reference in VARC, for its axis values and its translation"""
+    return 7 - 2 * ((not t[0]) + (not t[1])) + (1 + len(TupleVariation.compileDeltaValues_([int(a) for a in A], optimizeSize=True)) if len(A) else 0)
 
 def proj(X):
     Q = X.reshape(len(X), -1, 2).astype(float); return (Q - Q.mean(1, keepdims=True)).reshape(len(X), -1)
@@ -318,6 +325,8 @@ def finish(X, alt, models, tol, train=700, tries=3):
         for q, o in enumerate(models):
             i = np.flatnonzero((rank[r] == q) & (est[q] < 1e8) & (est[q] - 4 < C))
             if not len(i): continue
-            A, T, k = tighten(X[i], o, enc[q][0][i], enc[q][1][i], tol); c = enc[q][2][k]; g = np.flatnonzero(c < C[i])
+            A, T, k = tighten(X[i], o, enc[q][0][i], enc[q][1][i], tol); c = enc[q][2][k].astype(float)
+            for z in np.flatnonzero(c < 1e8): c[z] = refbytes(A[z, :k[z]], T[z])      # the estimate chose the candidates, the real bytes decide
+            g = np.flatnonzero(c < C[i])
             for z in g: j = i[z]; C[j] = c[z]; I[j] = q; Ks[j] = k[z]; As[j] = A[z, :k[z]].tolist(); Ts[j] = T[z]
     return C, I, Ks, As, Ts

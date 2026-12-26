@@ -3,6 +3,7 @@ usage: choose.py GLYPHS.pkl NODES.pkl OUT.pkl [tol] [kmax]"""
 import sys, os, pickle, time, collections, itertools, numpy as np
 from multiprocessing import get_context
 from fit import *
+import build
 Pool = get_context("fork").Pool
 src, nod, dst = sys.argv[1:4]; TOL = float(sys.argv[4]) if len(sys.argv) > 4 else 2.; KMAX = int(sys.argv[5]) if len(sys.argv) > 5 else 16
 T0 = time.time(); D = pickle.load(open(src, "rb")); G = D["glyphs"]; ORIG = D["bytes"]; N = pickle.load(open(nod, "rb"))
@@ -12,7 +13,7 @@ def sg(s):
     if s not in SIGC: SIGC[s] = rot(s)[0]
     return SIGC[s]
 CH = 8000
-def litjob(r): return [[litcost(c) for c in G[g]] for g in r]
+def litjob(r): return [[len(build.charstring(*build.literal([c])[:2], 0)) for c in G[g]] for g in r]   # the CFF2 bytes of every contour alone
 def strokejob(a):
     """single contours with the same signature, over the whole font"""
     s, items = a; tr = items if len(items) <= 6000 else [items[i] for i in np.random.default_rng(0).choice(len(items), 6000, False)]
@@ -63,7 +64,7 @@ def partjob(a):
 if __name__ == "__main__":
     nw = int(os.environ.get("JOBS", 22)); ng = len(G)
     with Pool(nw) as p: r = p.map(litjob, [range(i, min(i + 500, ng)) for i in range(0, ng, 500)])
-    LIT = [x for y in r for x in y]; log("literal estimate", round(sum(map(sum, LIT))), "original", sum(ORIG))
+    LIT = [x for y in r for x in y]; log("contours as own outlines", round(sum(map(sum, LIT))), "original", sum(ORIG))
     inpart = {n[0] for n in N}; by = collections.defaultdict(list)
     for g in sorted(inpart):
         for j, c in enumerate(G[g]): by[sg(c[0])].append((g, j))

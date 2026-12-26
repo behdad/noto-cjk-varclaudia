@@ -13,7 +13,7 @@ from fontTools.ttLib import TTFont, newTable, OPTIMIZE_FONT_SPEED
 from fontTools.ttLib.tables import otTables as ot, _f_v_a_r
 from fontTools.misc.psCharStrings import T2CharString
 from fontTools.cffLib import FontDict, PrivateDict
-from fit import rot, refcost
+from fit import rot, refbytes
 import glyf, quad
 T0 = time.time()
 def log(*a): print("[%4.0fs]" % (time.time() - T0), *a, flush=True)
@@ -178,15 +178,15 @@ if __name__ == "__main__":
     est = 0
     for g, pl in PL["plan"].items():
         cov = set(); use = []
-        for u in pl: cov |= set(u[0]); use.append((u[1], u[2], u[3], u[4], u[5], u[0]))
+        for u in pl: cov |= set(u[0]); use.append((u[1], u[2], u[3], u[4], refbytes(u[3][:u[2]], u[4]), u[0]))
         rest = []
         for j in range(len(G[g])):
             if j in cov: continue
             s = PL["strokes"].get((g, j))
-            if s: wd = 0; use.append((s[0], s[1], s[2], s[3], 9 + s[1], (j,)))
+            if s: use.append((s[0], s[1], s[2], s[3], refbytes(s[2][:s[1]], s[3]), (j,)))
             else: rest.append(j)
         lit = charstring(*literal([G[g][j] for j in rest])[:2], 0) if rest else b""
-        if not use or sum(u[4] for u in use) + len(lit) + 6 + (4 if rest else 0) >= ORIG[g]: stat["kept"] += 1; continue      # the same choice for both formats
+        if not use or sum(u[4] for u in use) + (3 if rest else 0) + 3 + len(lit) >= ORIG[g]: stat["kept"] += 1; continue      # real bytes: references, the one to its own outline, the offset, the outline; the same choice for both formats
         if rest: outline[g] = literal([G[g][j] for j in rest])
         records[g] = use, bool(rest); cs[g] = lit; stat["composite"] += 1; stat["with own contours"] += bool(rest); stat["refs"] += len(use)
         for u in use: gid(u[0])
