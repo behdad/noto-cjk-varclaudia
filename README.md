@@ -125,9 +125,9 @@ So the fonts are the deliverable, and the scripts are the scratchpad they were m
 9. **`tools/layout.py`** sets the order of the glyphs and rebuilds `GSUB` and `GPOS` for it. The glyphs made of parts
    come last, except for a few simple kanji, so `CharStrings`, `LOCA` and `GVAR` end before them: in the OTFs,
    `CharStrings` has entries for only 16,658 of the 76,249 glyphs in Sans and 20,108 of 79,575 in Serif. The Hangul
-   syllables stand before the kanji, so the list of advances in `HMTX` can end after them. Within each of these groups,
-   the glyphs follow the order of their characters, which keeps `cmap` small. Only glyphs that no layout table mentions
-   get IDs beyond 64k, so `GSUB` and `GPOS` stay 16-bit.
+   syllables stand before the kanji, so the list of advances in `HMTX` can end after them. The kanji that no layout table
+   mentions stand at the very end, and only they get IDs beyond 64k, so `GSUB` and `GPOS` stay 16-bit. Within each of
+   these three groups, the glyphs follow the order of their characters, which keeps `cmap` small.
 10. **The checks** compare both files with the original OTF through HarfBuzz: `tools/compare.cc` compares every contour,
     the advances and the vertical origins, and `tools/shape.cc` compares character mapping and about 3.5 million shaping
     results in five languages. `compare` then checks that FreeType and skrifa draw the new fonts as HarfBuzz does. Any
