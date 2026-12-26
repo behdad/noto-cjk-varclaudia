@@ -55,6 +55,17 @@ WOFF2 files. Stock browsers reject the fonts.
 
 FreeType does not read `VORG`, so its vertical origins differ from the other two, for the original OTF as well.
 
+## The name
+
+VARClaudia is `VARC` plus Claude: the fonts are the work of [Claude](https://www.anthropic.com/claude), Anthropic's AI
+model. They revive the idea of [smarties](https://github.com/googlefonts/smarties), which works out shared, variable
+parts from the finished outlines of a font. smarties did that for Hangul. For kanji it got stuck on compatibility: the
+same radical is drawn with its strokes in a different order from one character to the next. Here Claude matched them
+up, partly by looking at the glyphs, and then shaped the conversion around these two fonts instead of keeping it
+general.
+
+So the fonts are the deliverable, and the scripts are the scratchpad they were made on.
+
 ## How it works
 
 `build.sh` runs these steps; each script starts with a description of its arguments.
