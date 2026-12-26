@@ -98,7 +98,8 @@ async function selectFont() {
     faces.delete(id);
     if (menu.value !== id) return;
     statusLine.className = "error";
-    statusLine.textContent = "Could not load " + font.woff2 + " in this browser.";
+    statusLine.textContent = "Could not load " + font.woff2 + " in this browser." +
+      (font.file.endsWith(".ttf") ? " The OTF may work." : "");
     size.disabled = weight.disabled = true;
     get("reference").hidden = false;
     return;
