@@ -1,9 +1,11 @@
 """Fit every part, then pick the cheapest description of every glyph.
+While fitting, simple estimates stand for the bytes of a reference.  The choice between a part, the smaller parts within it and single strokes uses the
+real prices of parts.py, with the time to draw.
 usage: choose.py GLYPHS.pkl NODES.pkl OUT.pkl [tol] [kmax]"""
 import sys, os, pickle, time, collections, itertools, numpy as np
 from multiprocessing import get_context
 from fit import *
-import build
+import build, parts
 Pool = get_context("fork").Pool
 src, nod, dst = sys.argv[1:4]; TOL = float(sys.argv[4]) if len(sys.argv) > 4 else 2.; KMAX = int(sys.argv[5]) if len(sys.argv) > 5 else 16
 T0 = time.time(); D = pickle.load(open(src, "rb")); G = D["glyphs"]; ORIG = D["bytes"]; N = pickle.load(open(nod, "rb"))
@@ -13,7 +15,7 @@ def sg(s):
     if s not in SIGC: SIGC[s] = rot(s)[0]
     return SIGC[s]
 CH = 8000
-def litjob(r): return [[len(build.charstring(*build.literal([c])[:2], 0)) for c in G[g]] for g in r]   # the CFF2 bytes of every contour alone
+def litjob(r): return [[build.weight([c]) for c in G[g]] for g in r]          # the bytes of every contour alone
 def strokejob(a):
     """single contours with the same signature, over the whole font"""
     s, items = a; tr = items if len(items) <= 6000 else [items[i] for i in np.random.default_rng(0).choice(len(items), 6000, False)]
@@ -31,8 +33,9 @@ def strokeapply(a):
     s, items = a; al = np.array([LIT[g][j] for g, j in items]) * 1.; X = alignone(s, items); C, I, K, A, T = finish(X, al, SM[s], TOL)
     return [(g, j, float(C[i]), (s, int(I[i])), int(K[i]), list(A[i]), T[i].tolist()) for i, (g, j) in enumerate(items) if I[i] >= 0]
 
+def model(m): return parts.rescale(dict(sigs=list(m.sigs), c=m.c, Dp=np.asarray(m.Dp).reshape(-1, len(m.c)), Dn=np.asarray(m.Dn).reshape(-1, len(m.c)), P=[int(p) for p in m.P]))
 def partjob(a):
-    key, nodes = a; t0 = time.time(); insts = [[G[N[i][0]][j] for j in N[i][3]] for i in nodes]
+    key, nodes = a; t0 = time.process_time(); insts = [[G[N[i][0]][j] for j in N[i][3]] for i in nodes]
     sigs, X, info = align(insts); nc = len(sigs); ln = [sum(1 if x == "l" else 3 for x in s) for s in sigs]; o = np.cumsum([0] + ln); T = o[-1]; m = len(nodes)
     alt = np.array([[BASE[N[i][0]][N[i][3][q]] for q in inf] for i, inf in zip(nodes, info)])
     def cols(ch):
@@ -44,7 +47,7 @@ def partjob(a):
             memo[ch] = al.sum() * k - (max(0, (q.save + q.fixed) * k - q.fixed) if q else 0)
         return memo[ch]
     P = [(c,) for c in range(nc)]; lim = 6 + min(60, m / 15)
-    while len(P) > 1 and time.time() - t0 < lim:
+    while len(P) > 1 and time.process_time() - t0 < lim:
         pr = list(itertools.combinations(P, 2)); 
         if len(pr) > 45:   # many contours: only try neighbours in canonical position
             ctr = {p: X[:, cols(p)].reshape(m, -1, 2).mean((0, 1)) for p in P}; pr = sorted(pr, key=lambda q: np.abs(ctr[q[0]] - ctr[q[1]]).sum())[:45]
@@ -57,7 +60,8 @@ def partjob(a):
         Xc = X[:, cols(ch)]; al = alt[:, list(ch)].sum(1)
         M = fitall([sigs[c] for c in ch], Xc, al, TOL, KMAX); b0 = len(models)
         if not M: continue
-        C, I, Ks, As, Ts = finish(Xc, al, M, TOL); models += [(q.sigs, q.c, q.Dp, q.Dn, q.P, q.fixed) for q in M]
+        C, I, Ks, As, Ts = finish(Xc, al, M, TOL); O = [model(q) for q in M]; models += [(q.sigs, q.c, q.Dp, q.Dn, q.P, parts.partbytes(e)) for q, e in zip(M, O)]
+        for q, e in enumerate(O): z = np.flatnonzero(I == q); B = parts.cost(e, Xc[z])[2] if len(e["P"]) and len(z) else C[z]; C[z] = np.where(B < 1e5, B, C[z]) + parts.slow(e)
         for i in np.flatnonzero(I >= 0): use[i].append((tuple(N[nodes[i]][3][info[i][c]] for c in ch), b0 + int(I[i]), int(Ks[i]), list(As[i]), Ts[i].tolist(), float(C[i])))
     return key, nodes, models, use
 
@@ -76,6 +80,7 @@ if __name__ == "__main__":
         for r in p.imap(strokeapply, jobs, 1):
             for g, j, c, m, k, A, t in r: BASE[g][j] = c; STROKE[g, j] = (m, k, A, t)
     log("strokes: signatures", len(SM), "models", sum(map(len, SM.values())), "contours", sum(map(len, by.values())), "as components", len(STROKE), "base cost", round(sum(map(sum, BASE))))
+    parts.ALONE.update(((g, j), b + 8.) for g in inpart for j, b in enumerate(LIT[g])); W = parts.worth(G, [(g, j) for g in sorted(inpart) for j in range(len(G[g]))], [model(m) for v in SM.values() for m in v if len(m.P)], None, nw); REAL = {g: [min(W[g, j][:2]) for j in range(len(G[g]))] for g in inpart}; log("real price of all contours as strokes", round(sum(map(sum, REAL.values()))))
     grp = collections.defaultdict(list)
     for i, n in enumerate(N):
         if 2 <= len(n[3]) <= 16: grp[(n[1], n[2], tuple(sorted(sg(G[n[0]][j][0]) for j in n[3])))].append(i)
@@ -97,7 +102,7 @@ if __name__ == "__main__":
         users = np.zeros(len(MODELS), int); sav = np.zeros(len(MODELS)); total = 0.; plan = {}
         best = [None] * len(N)
         for i in range(len(N) - 1, -1, -1):       # children come after parents
-            n = N[i]; b = BASE[n[0]]; base = sum(b[j] for j in n[3]); o = [u for u in own.get(i, ()) if alive[u[1]]]
+            n = N[i]; b = REAL[n[0]]; base = sum(b[j] for j in n[3]); o = [u for u in own.get(i, ()) if alive[u[1]]]
             cov = set().union(*[u[0] for u in o]) if o else (); co = sum(u[5] for u in o) + sum(b[j] for j in n[3] if j not in cov) if o else 1e18
             ch = best[n[5][0]][0] + best[n[5][1]][0] if n[5] else base; alt = min(ch, base)
             best[i] = (co, "own", o, alt) if co < alt else (ch, "kids", None, None) if n[5] and ch <= base else (base, "base", None, None)
@@ -107,8 +112,8 @@ if __name__ == "__main__":
                 x = st.pop(); b = best[x]
                 if b[1] == "kids": st += N[x][5]
                 elif b[1] == "own":
-                    tot = sum(BASE[N[x][0]][j] for u in b[2] for j in u[0]) - sum(u[5] for u in b[2]); gain = b[3] - b[0]
-                    for u in b[2]: users[u[1]] += 1; sav[u[1]] += gain * (sum(BASE[N[x][0]][j] for j in u[0]) - u[5]) / max(tot, 1e-9)
+                    r = REAL[N[x][0]]; tot = sum(r[j] for u in b[2] for j in u[0]) - sum(u[5] for u in b[2]); gain = b[3] - b[0]
+                    for u in b[2]: users[u[1]] += 1; sav[u[1]] += gain * (sum(r[j] for j in u[0]) - u[5]) / max(tot, 1e-9)
                     pl += b[2]
             plan[N[i][0]] = pl
         used = users > 0; fx = fixed[used].sum(); log("round", it, "models used", used.sum(), "fixed", round(fx), "refs", round(total), "total", round(total + fx))

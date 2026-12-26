@@ -14,3 +14,5 @@ The fonts are the product; the scripts only have to build them. Read [README.md]
 - In `GLYF`, the bounding box is that of all points of the default master, control points included, and the left side
   bearing equals its xMin.
 - Measure speed with nothing else running, in HarfBuzz, FreeType and skrifa (`tools/bench.py`).
+- The charts in `README.md` are drawn from its tables. When the numbers change, run `python3 tools/charts.py README.md
+  proofs`.

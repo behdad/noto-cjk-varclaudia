@@ -1,8 +1,8 @@
 """Fit every part again, to references that name only the axes they need.
 
 The uses of a part are split in two as long as that saves bytes.  Each group gets a new part, trained from several starts, and the best selection of the
-new parts and the old one stays.  Uses that no part can draw, or that cost more than their contours do alone, are released.
-usage: refit.py GLYPHS.pkl CHOICE.pkl STROKES.pkl OUT.pkl [SHARD SHARDS]     JOBS: number of processes
+new parts and the old one stays.  Uses that no part can draw, or that cost more than single strokes or outlines of their own would, are released.
+usage: refit.py GLYPHS.pkl STROKES.pkl OUT.pkl [SHARD SHARDS]     JOBS: number of processes
 OUT: parts {key: part}, uses {key: ([(glyph, contours)], outlines, what each costs without a part)}, fixed {key: (part, uses, translations)} for parts
 without axes, loose [(glyph, contour)]"""
 import os, pickle, sys, time, collections, numpy as np
@@ -31,28 +31,23 @@ def outlines(o, us):
         p = 0
         for j in u[1]: S = prep(G[u[0]][j])[1]; w = S.shape[1] // 2; L = np.stack([S[:, :w], S[:, w:]], 1); X[i, :, p:p + w] = np.rint(L[np.abs(L - Q[i, :, p:p + w]).max((1, 2, 3)).argmin()]); p += w
     return X.reshape(n, -1)
-def without(g, j, stroke):
-    """bytes of a contour as an outline of its own, or, where it is now in a part of several, also as a single stroke"""
-    v = alone(G[g][j])
-    for st in () if stroke else (PL["strokes"], CH["strokes"]):
-        s = st.get((g, j)); v = min(v, .95 * refbytes(s[2][:s[1]], s[3])) if s else v
-    return v
 def select(M, X, alt):
     """the best selection of the parts M -> (bytes, parts, part of each use or -1)"""
-    C = np.array([cost(o, X, 2)[2] for o in M]).T; pb = np.array([partbytes(o) for o in M], float); on = keep(C, alt, pb)
+    C = np.array([cost(o, X, 2)[2] + slow(o) for o in M]).T; pb = np.array([partbytes(o) for o in M], float); on = keep(C, alt, pb)
     if not on: return float(alt.sum()), [], np.full(len(X), -1)
     C = C[:, on]; I = C.argmin(1); c = C.min(1); I[c >= alt] = -1; return float(np.minimum(c, alt).sum() + pb[on].sum()), [M[q] for q in on], I
 def job(k):
     t = time.time(); us = REF[k]; old = model(k); X = outlines(old, us); m = len(X); s = old["sigs"]; stroke = not isinstance(k, int); who = [(u[0], u[1]) for u in us]
     if not len(old["P"]): return k, None, old, X, who, 0, 0
-    old = rescale(old); now = cost(old, X)[2]; b = np.array([refbytes(u[3][:u[2]], u[4]) for u in us]); now = np.where(now < 1e5, now, b); was = now.sum() + partbytes(old)
-    alt = np.maximum([sum(without(g, j, stroke) for j in js) for g, js in who], now).astype(np.float32); al = np.minimum(alt, now + 6).astype(np.float32)          # near the present price, so that the training doesn't give up too many uses
-    M = [fit(s, X[i], al[i], R=R) for i, R in leaves(s, X, al, (3 if m > 4000 else 2) if stroke else (2 if m > 1200 else 1), np.arange(m), old)[1]]; return k, select([r[1] for r in M if r and len(r[1]["P"])] + [old], X, alt), alt, X, who, was, time.time() - t
+    old = rescale(old); now = cost(old, X)[2]; b = np.array([refbytes(u[3][:u[2]], u[4]) for u in us]); was = (np.where(now < 1e5, now, b) + slow(old)).sum() + partbytes(old)
+    alt = np.array([W[g, js[0]][0] if stroke else sum(min(W[g, j][:2]) for j in js) for g, js in who], np.float32)
+    M = [fit(s, X[i], alt[i], R=R) for i, R in leaves(s, X, alt, (3 if m > 4000 else 2) if stroke else (2 if m > 1200 else 1), np.arange(m), old)[1]]; return k, select([r[1] for r in M if r and len(r[1]["P"])] + [old], X, alt), alt, X, who, was, time.time() - t
 if __name__ == "__main__":
-    src, choice, strokes, dst = sys.argv[1:5]; sh, ns = map(int, sys.argv[5:7] or (0, 1)); t0 = time.time(); G = pickle.load(open(src, "rb"))["glyphs"]; CH = pickle.load(open(choice, "rb")); PL = pickle.load(open(strokes, "rb")); REF = references(G, PL)
+    src, strokes, dst = sys.argv[1:4]; sh, ns = map(int, sys.argv[4:6] or (0, 1)); JOBS = int(os.environ.get("JOBS", 22)); t0 = time.time(); G = pickle.load(open(src, "rb"))["glyphs"]; PL = pickle.load(open(strokes, "rb")); REF = references(G, PL)
     keys = sorted(REF, key=lambda k: (-len(REF[k]), str(k)))[sh::ns]; P = {}; U = {}; fixed = {}; loose = []; S = {}; cpu = 0.; done = 0
+    one = [k for k in REF if not isinstance(k, int) and len(model(k)["P"])]; W = worth(G, dict.fromkeys((u[0], j) for v in REF.values() for u in v for j in u[1]), [rescale(model(k)) for k in one], None, JOBS); print(f"{len(W)} contours, {sum(x[2] >= 0 for x in W.values())} can be drawn as strokes, {time.time() - t0:.0f} s", flush=True)
     def show(): print(f"{done} of {len(keys)} parts,", "; ".join(f"{q}: {n} uses, {a:.0f} -> {b:.0f} bytes ({b / a - 1:+.2%}), {c} -> {d} parts, {e} released" for q, (n, a, b, c, d, e) in S.items()), f"{time.time() - t0:.0f} s, {cpu:.0f} s of work", flush=True)
-    with get_context("fork").Pool(int(os.environ.get("JOBS", 22))) as p:
+    with get_context("fork").Pool(JOBS) as p:
         for k, r, alt, X, who, was, t in p.imap(job, keys):
             done += 1; cpu += t
             if r is None: fixed[k, 0] = alt, who, np.array([u[4] for u in REF[k]], int); continue          # `alt` is the part itself here

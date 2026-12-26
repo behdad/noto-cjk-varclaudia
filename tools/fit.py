@@ -10,6 +10,10 @@ import numpy as np, collections
 from scipy.optimize import linear_sum_assignment
 from fontTools.ttLib.tables.TupleVariation import TupleVariation
 
+def svd(Y):
+    """singular values and principal axes of the rows of Y.  LAPACK's quick method fails on very few matrices"""
+    try: return np.linalg.svd(Y, full_matrices=False)[1:]
+    except np.linalg.LinAlgError: v, V = np.linalg.eigh(Y.T @ Y); k = min(Y.shape); return np.sqrt(np.maximum(v[::-1][:k], 0)), V[:, ::-1][:, :k].T
 def rot(sig):
     r = [sig[i:] + sig[:i] for i in range(len(sig))]; m = min(r)
     off = np.cumsum([0] + [1 if s == "l" else 3 for s in sig])
@@ -121,7 +125,7 @@ def one(X, alt, cost, tol, kmax, w=None):
     for it in range(4):
         mu = np.median(T[f], 0) if it == 0 else T[f].mean(0); Y = T[f] - mu; C = Y.T @ Y if len(Y) >= d else None
         if C is not None: l, V = np.linalg.eigh(C); V = V[:, ::-1][:, :kk].T; l = l[::-1]
-        else: _, l, V = np.linalg.svd(Y, full_matrices=False); V = V[:kk]
+        else: l, V = svd(Y); V = V[:kk]
         e = np.abs((T - mu) - ((T - mu) @ V[:12].T) @ V[:12]).max(1); g = e <= max(tol, 2.5 * np.median(e))
         if (g == f).all(): break
         f = g
@@ -188,7 +192,7 @@ def mixture(sigs, X, alt, tol, tolH, kmax, n, iters=3, seed=0):
     """n local models: clusters start from k-means on the leading scores, then each instance moves to its cheapest model"""
     from scipy.cluster.vq import kmeans2
     d = X.shape[1]; w = np.ones(d); w[d // 2:] = tol / tolH; cost = Coster(sigs); Y = proj(X) * w; Y = Y - np.median(Y, 0)
-    _, s, V = np.linalg.svd(Y if len(Y) < 1500 else Y[np.random.default_rng(seed).choice(len(Y), 1500, False)], full_matrices=False)
+    s, V = svd(Y if len(Y) < 1500 else Y[np.random.default_rng(seed).choice(len(Y), 1500, False)])
     lab = kmeans2(Y @ V[:8].T, n, minit="++", seed=seed)[1] if n > 1 else np.zeros(len(X), int)
     best = None
     for it in range(iters):
@@ -208,7 +212,7 @@ def small(X, alt, cost, tol, kmax):
     """for few instances: one-sided axes (half the outline data), every instance uses all of them"""
     m, d = X.shape; Xp = proj(X); best = None; F = np.ones(m, bool)
     for it in range(3):
-        mu = np.median(Xp[F], 0) if it == 0 else Xp[F].mean(0); _, l, V = np.linalg.svd(Xp[F] - mu, full_matrices=False)
+        mu = np.median(Xp[F], 0) if it == 0 else Xp[F].mean(0); l, V = svd(Xp[F] - mu)
         e = np.abs(Xp - mu - ((Xp - mu) @ V[:min(8, F.sum() // 2)].T) @ V[:min(8, F.sum() // 2)]).max(1); g = e <= max(tol, 3 * np.median(e))
         if (g == F).all() or g.sum() < 2: break
         F = g

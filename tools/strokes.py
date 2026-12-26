@@ -42,9 +42,9 @@ def classify(spec, f):
         v = np.where(f["ang"] >= float(name[4:]), f["ang"] - 180, f["ang"]) if name.startswith("ang@") else f[name]
         cols.append(np.digitize(v, b) if b else v.astype(int))
     return [".".join(map(str, r)) for r in np.array(cols).T]
-def outline(g, j): return len(build.charstring(*build.literal([G[g][j]])[:2], 0))
+def outline(g, j): return build.weight([G[g][j]])
 def partbytes(o):
-    sigs, M, ids = build.component((o.sigs, o.c, o.Dp, o.Dn, o.P, 0), build.Regions()); return len(build.charstring(sigs, M, 1)) + 4   # with its offset
+    sigs, M, ids = build.component((o.sigs, o.c, o.Dp, o.Dn, o.P, 0), build.Regions()); return build.size(sigs, M, 1) + 6          # with its offset
 def classjob(a):
     """-> key, stroke parts, and for every contour that becomes a reference: glyph, contour, part, k, axis values, translation"""
     key, items = a; none = key, [], []

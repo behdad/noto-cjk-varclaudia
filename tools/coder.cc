@@ -93,3 +93,52 @@ extern "C" void code(int m, int d, int K, const int32_t *X, const int32_t *c, co
       if (Sio) Sio[q] = dc < 1e5 ? done.S : 0;
       Bout[q] = dc; Lout[q] = dl; for (int j = 0; j < K; j++) Aout[(size_t)q * K + j] = done.S >> j & 1 && dc < 1e5 ? (int)done.a[j] : 0; for (int j : {0, 1}) Tout[2 * q + j] = done.S >> (K + j) & 1 && dc < 1e5 ? (int)done.a[K + j] : 0; }
     ::operator delete(k, std::align_val_t(64)); ::operator delete(k2, std::align_val_t(64)); } }
+
+// The best set of disjoint pairs of strokes in every glyph: maximum-weight matching in a general graph with Edmonds' blossom algorithm, O(n^3) and exact.
+// Nodes are 1 to n, blossoms the numbers after them; weights are whole numbers.
+struct Blossom {
+  struct E { int u, v; int64_t w; }; static constexpr int64_t INF = 1ll << 60;
+  int n, nx, M, t = 0; std::vector<E> g; std::vector<int64_t> lab; std::vector<int> mate, slack, st, pa, S, vis, from; std::vector<std::vector<int>> fl; std::vector<int> q; size_t head = 0;
+  Blossom(int n) : n(n), nx(n), M(n + n / 2 + 2), g(M * M), lab(M), mate(M), slack(M), st(M), pa(M), S(M), vis(M), from(M * M), fl(M) { for (int u = 0; u < M; u++) for (int v = 0; v < M; v++) G(u, v) = {u, v, 0}; }
+  E &G(int u, int v) { return g[(size_t)u * M + v]; } int &from_(int b, int x) { return from[(size_t)b * M + x]; }
+  int64_t gap(const E &e) { return lab[e.u] + lab[e.v] - G(e.u, e.v).w * 2; }
+  void slacken(int u, int x) { if (!slack[x] || gap(G(u, x)) < gap(G(slack[x], x))) slack[x] = u; }
+  void reslack(int x) { slack[x] = 0; for (int u = 1; u <= n; u++) if (G(u, x).w > 0 && st[u] != x && S[st[u]] == 0) slacken(u, x); }
+  void push(int x) { if (x <= n) q.push_back(x); else for (int i : fl[x]) push(i); }
+  void owner(int x, int b) { st[x] = b; if (x > n) for (int i : fl[x]) owner(i, b); }
+  int place(int b, int x) { int p = std::find(fl[b].begin(), fl[b].end(), x) - fl[b].begin(); if (p % 2) { std::reverse(fl[b].begin() + 1, fl[b].end()); return (int)fl[b].size() - p; } return p; }
+  void pair(int u, int v) { E e = G(u, v); mate[u] = e.v; if (u <= n) return; int x = from_(u, e.u), p = place(u, x); for (int i = 0; i < p; i++) pair(fl[u][i], fl[u][i ^ 1]); pair(x, v); std::rotate(fl[u].begin(), fl[u].begin() + p, fl[u].end()); }
+  void augment(int u, int v) { for (;;) { int x = st[mate[u]]; pair(u, v); if (!x) return; pair(x, st[pa[x]]); u = st[pa[x]], v = x; } }
+  int lca(int u, int v) { for (t++; u || v; std::swap(u, v)) { if (!u) continue; if (vis[u] == t) return u; vis[u] = t; u = st[mate[u]]; if (u) u = st[pa[u]]; } return 0; }
+  void shrink(int u, int l, int v) {
+    int b = n + 1; while (b <= nx && st[b]) b++; if (b > nx) nx++; lab[b] = 0; S[b] = 0; mate[b] = mate[l]; fl[b].assign(1, l);
+    for (int x = u, y; x != l; x = st[pa[y]]) fl[b].push_back(x), fl[b].push_back(y = st[mate[x]]), push(y); std::reverse(fl[b].begin() + 1, fl[b].end());
+    for (int x = v, y; x != l; x = st[pa[y]]) fl[b].push_back(x), fl[b].push_back(y = st[mate[x]]), push(y); owner(b, b);
+    for (int x = 1; x <= nx; x++) G(b, x).w = G(x, b).w = 0; for (int x = 1; x <= n; x++) from_(b, x) = 0;
+    for (int s : fl[b]) { for (int x = 1; x <= nx; x++) if (G(b, x).w == 0 || gap(G(s, x)) < gap(G(b, x))) G(b, x) = G(s, x), G(x, b) = G(x, s); for (int x = 1; x <= n; x++) if (from_(s, x)) from_(b, x) = s; }
+    reslack(b); }
+  void expand(int b) {
+    for (int i : fl[b]) owner(i, i); int x = from_(b, G(b, pa[b]).u), p = place(b, x);
+    for (int i = 0; i < p; i += 2) { int s = fl[b][i], y = fl[b][i + 1]; pa[s] = G(y, s).u; S[s] = 1, S[y] = 0; slack[s] = 0; reslack(y); push(y); }
+    S[x] = 1, pa[x] = pa[b]; for (size_t i = p + 1; i < fl[b].size(); i++) S[fl[b][i]] = -1, reslack(fl[b][i]); st[b] = 0; }
+  bool tight(const E &e) {
+    int u = st[e.u], v = st[e.v]; if (S[v] == -1) { pa[v] = e.u, S[v] = 1; int y = st[mate[v]]; slack[v] = slack[y] = 0; S[y] = 0; push(y); }
+    else if (S[v] == 0) { int l = lca(u, v); if (!l) { augment(u, v), augment(v, u); return true; } shrink(u, l, v); } return false; }
+  bool grow() {
+    std::fill(S.begin(), S.end(), -1), std::fill(slack.begin(), slack.end(), 0); q.clear(), head = 0; for (int x = 1; x <= nx; x++) if (st[x] == x && !mate[x]) pa[x] = 0, S[x] = 0, push(x); if (q.empty()) return false;
+    for (;;) {
+      while (head < q.size()) { int u = q[head++]; if (S[st[u]] == 1) continue; for (int v = 1; v <= n; v++) if (G(u, v).w > 0 && st[u] != st[v]) { if (gap(G(u, v)) == 0) { if (tight(E(G(u, v)))) return true; } else slacken(u, st[v]); } }
+      int64_t d = INF; for (int b = n + 1; b <= nx; b++) if (st[b] == b && S[b] == 1) d = std::min(d, lab[b] / 2);
+      for (int x = 1; x <= nx; x++) if (st[x] == x && slack[x]) { if (S[x] == -1) d = std::min(d, gap(G(slack[x], x))); else if (S[x] == 0) d = std::min(d, gap(G(slack[x], x)) / 2); }
+      for (int u = 1; u <= n; u++) { if (S[st[u]] == 0) { if (lab[u] <= d) return false; lab[u] -= d; } else if (S[st[u]] == 1) lab[u] += d; }
+      for (int b = n + 1; b <= nx; b++) if (st[b] == b) { if (S[b] == 0) lab[b] += d * 2; else if (S[b] == 1) lab[b] -= d * 2; }
+      q.clear(), head = 0; for (int x = 1; x <= nx; x++) if (st[x] == x && slack[x] && st[slack[x]] != x && gap(G(slack[x], x)) == 0 && tight(E(G(slack[x], x)))) return true;
+      for (int b = n + 1; b <= nx; b++) if (st[b] == b && S[b] == 1 && lab[b] == 0) expand(b); } }
+  void solve() { int64_t top = 0; for (int u = 1; u <= n; u++) { st[u] = u; for (int v = 1; v <= n; v++) from_(u, v) = u == v ? u : 0, top = std::max(top, G(u, v).w); } for (int u = 1; u <= n; u++) lab[u] = top; while (grow()); } };
+extern "C" void match(int ng, const int32_t *n, const int32_t *at, const int32_t *u, const int32_t *v, const F *weight, int8_t *pick) {
+#pragma omp parallel for schedule(dynamic, 64)
+  for (int g = 0; g < ng; g++) { int N = n[g]; std::vector<int> id(N), z; for (int i = 0; i < N; i++) id[i] = i;
+    for (bool more = true; more;) { more = false; for (int e = at[g]; e < at[g + 1]; e++) if (id[u[e]] != id[v[e]]) id[u[e]] = id[v[e]] = std::min(id[u[e]], id[v[e]]), more = true; }          // strokes that edges connect
+    for (int c = 0; c < N; c++) { z.assign(N, 0); int k = 0; for (int i = 0; i < N; i++) if (id[i] == c) z[i] = ++k; if (k < 2) continue; Blossom b(k);
+      for (int e = at[g]; e < at[g + 1]; e++) if (id[u[e]] == c) b.G(z[u[e]], z[v[e]]).w = b.G(z[v[e]], z[u[e]]).w = std::llround(weight[e] * 1024.);
+      b.solve(); for (int e = at[g]; e < at[g + 1]; e++) if (id[u[e]] == c) pick[e] = b.mate[z[u[e]]] == z[v[e]]; } } }

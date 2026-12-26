@@ -73,6 +73,15 @@ def regional(f, zone, rank):
         elif hasattr(x, "LookupListIndex"): assert x.LookupListIndex not in old; x.LookupListIndex += grow * (x.LookupListIndex > first)
     lk[first:first + n] = new; t.LookupList.LookupCount = len(lk); return key
 
+def places(f, made, HW, VO):
+    """the character of each glyph that has one, the last zone where each glyph may stand, and the names that need a glyph ID below 65,536"""
+    order = f.getGlyphOrder(); at = {n: g for g, n in enumerate(order)}; hm, vm = f["hmtx"].metrics, f["vmtx"].metrics; cm = {c: at[n] for c, n in f.getBestCmap().items()}; run = {}; main = {}; made = set(made)
+    fixed = at.keys() & (names(*(f[t].table for t in ("GSUB", "GPOS", "GDEF", "BASE") if t in f)) | f["VORG"].VOriginRecords.keys() | sequences(f))
+    for c in sorted(cm): run[c] = run.get(c - 1, []); run[c].append(c)
+    for c, g in sorted(cm.items()):                  # a glyph with several characters goes to the longest row of characters
+        if g and (g not in main or len(run[c]) > len(run[main[g]])): main[g] = c
+    return main, [next(z for z, x in enumerate((vm[n][0] != 1000, g in VO, g in HW, g not in made, hm[n][0] != 1000, n in fixed or g not in main, True)) if x) for g, n in enumerate(order)], fixed
+
 def arrange(f, hidden, made, HW, VO, offset):
     """Find the glyph order and prepare GSUB for it.  hidden: names of the hidden glyphs; made: the composites; HW, VO: glyphs
     whose advance or vertical origin varies; offset: bytes that a glyph takes in the tables of offsets.  Returns the new order
@@ -80,13 +89,7 @@ def arrange(f, hidden, made, HW, VO, offset):
     A glyph away from the neighbours of its character costs cmap one or two groups of 12 bytes, and a composite before the last
     outline costs an offset.  Dynamic programming over the characters finds the cheapest zones; a premium on zone 6 is raised
     until enough glyphs are there."""
-    order = f.getGlyphOrder(); N = len(order); at = {n: g for g, n in enumerate(order)}; hm, vm = f["hmtx"].metrics, f["vmtx"].metrics
-    fixed = at.keys() & (names(*(f[t].table for t in ("GSUB", "GPOS", "GDEF", "BASE") if t in f)) | f["VORG"].VOriginRecords.keys() | sequences(f))
-    cm = {c: at[n] for c, n in f.getBestCmap().items()}; run = {}; main = {}
-    for c in sorted(cm): run[c] = run.get(c - 1, []); run[c].append(c)
-    for c, g in sorted(cm.items()):                  # a glyph with several characters goes to the longest row of characters
-        if g and (g not in main or len(run[c]) > len(run[main[g]])): main[g] = c
-    limit = [next(z for z, x in enumerate((vm[n][0] != 1000, g in VO, g in HW, g not in made, hm[n][0] != 1000, n in fixed or g not in main, True)) if x) for g, n in enumerate(order)]; seq = sorted(main, key=main.get)
+    order = f.getGlyphOrder(); N = len(order); at = {n: g for g, n in enumerate(order)}; main, limit, fixed = places(f, made, HW, VO); seq = sorted(main, key=main.get)
     def zones(premium):
         C = [offset + 6, offset + 4, offset + 3, offset + 2, 2, 0, -premium]; cost = [0] * 7; back = []; last = None
         for g in seq:
@@ -95,11 +98,17 @@ def arrange(f, hidden, made, HW, VO, offset):
         z = min(range(7), key=cost.__getitem__); out = {}
         for g, b in zip(reversed(seq), reversed(back)): out[g] = z; z = b[z]
         return out
-    lo, hi = 0, 16; zone = None
+    lo, hi = 0, 40; zone = None          # 16 was too little for more than 15,000 hidden glyphs
     while hi - lo > .05:
         mid = (lo + hi) / 2; z = zones(mid)
         if N + len(hidden) - list(z.values()).count(6) <= 65536: hi = mid; zone = z
         else: lo = mid
+    a, b = zones(lo), zone; lo, hi = 0, len(seq); need = N + len(hidden) - 65536          # the last step of the premium moves many glyphs at once: take it only for as many characters as necessary
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if sum((b if i < mid else a)[g] == 6 for i, g in enumerate(seq)) >= need: hi = mid
+        else: lo = mid + 1
+    zone = {g: (b if i < hi else a)[g] for i, g in enumerate(seq)}
     zone.update((g, min(limit[g], 5)) for g in range(1, N) if g not in main); zone = {order[g]: z for g, z in zone.items()}
     seq = [order[g] for g in sorted(main, key=lambda g: (zone[order[g]], main[g]))]; rank = {n: i for i, n in enumerate(seq)}
     for t in ("GSUB", "GPOS"): features(f[t].table)
