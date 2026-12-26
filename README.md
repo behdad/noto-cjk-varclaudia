@@ -1,4 +1,4 @@
-# Noto CJK VARClaude
+# Noto CJK VARClaudia
 
 Compact versions of the variable [Noto Sans CJK and Noto Serif CJK](https://github.com/notofonts/noto-cjk)
 fonts, built with the `VARC` (variable composites) table of ISO/IEC 14496-22:2026.
@@ -6,7 +6,7 @@ fonts, built with the `VARC` (variable composites) table of ISO/IEC 14496-22:202
 The original fonts store every kanji as a full outline. These store about 2,100 shared parts, mostly radicals
 such as 氵 or 木, and describe each kanji as a few adjusted parts placed next to each other.
 
-| | Original | VARClaude | |
+| | Original | VARClaudia | |
 |---|---:|---:|---:|
 | Noto Sans CJK JP (wght 100–900) | 30,766,960 bytes | 15,390,320 bytes | 50.0% |
 | Noto Serif CJK JP (wght 200–900) | 55,409,748 bytes | 21,313,088 bytes | 38.5% |
@@ -20,14 +20,14 @@ Japanese is the default.
 **What changes:** no point of any outline moves by more than 2 units (of 1000 per em) at the weights tested. Glyph
 IDs differ from the original.
 
-![Noto Sans CJK JP VARClaude at three weights](proofs/Sans.png)
+![Noto Sans CJK JP VARClaudia at three weights](proofs/Sans.png)
 
-![Noto Serif CJK JP VARClaude at three weights](proofs/Serif.png)
+![Noto Serif CJK JP VARClaudia at three weights](proofs/Serif.png)
 
 ## Using the fonts
 
-The files are `NotoSansCJKjp-VARClaude-VF.otf` and `NotoSerifCJKjp-VARClaude-VF.otf`. Their family names are
-“Noto Sans CJK JP VARClaude” and “Noto Serif CJK JP VARClaude”, so they can be installed next to the originals.
+The files are `NotoSansCJKjp-VARClaudia-VF.otf` and `NotoSerifCJKjp-VARClaudia-VF.otf`. Their family names are
+“Noto Sans CJK JP VARClaudia” and “Noto Serif CJK JP VARClaudia”, so they can be installed next to the originals.
 
 They need a renderer that supports `VARC` and fonts with more than 65,535 glyphs. There is no fallback for older
 software: the fonts have `MAXP`, `HHEA`, `HMTX`, `VHEA` and `VMTX` but not their lower-case counterparts, and `cmap`

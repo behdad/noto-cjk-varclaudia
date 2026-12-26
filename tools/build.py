@@ -1,11 +1,12 @@
-"""Write the VARC OTF.  usage: build.py ORIGINAL.otf GLYPHS.pkl PLAN.pkl OUT.otf MAP
+"""Write the VARC OTF.  usage: build.py ORIGINAL.otf GLYPHS.pkl PLAN.pkl OUT.otf MAP [speed]
 MAP receives the new glyph ID of every original glyph, as native uint32s, for the checkers.
+speed: compile with fontTools' OPTIMIZE_FONT_SPEED, which writes one run of axis values per component.
 
 Glyph order: .notdef; glyphs with varying or unusual metrics; other glyphs not 1000 wide; parts; 1000-wide
 glyphs without a character; the rest by character; and last, by character, composites that no layout table
 mentions and that have no outline of their own.  The last group needs no CharStrings and may pass 64k."""
 import sys, os, pickle, time, hashlib, copy, collections, numpy as np
-from fontTools.ttLib import TTFont, newTable
+from fontTools.ttLib import TTFont, newTable, OPTIMIZE_FONT_SPEED
 from fontTools.ttLib.tables import otTables as ot, _f_v_a_r
 from fontTools.misc.psCharStrings import T2CharString
 from fontTools.cffLib import FontDict, PrivateDict
@@ -162,7 +163,7 @@ def arrange(f, order, comps, pure, HW, VO):
 if __name__ == "__main__":
     src, gl, plan, dst, mapfile = sys.argv[1:6]
     D = pickle.load(open(gl, "rb")); G, ORIG = D["glyphs"], D["bytes"]; PL = pickle.load(open(plan, "rb")); log("loaded")
-    f = TTFont(src, lazy=True, recalcBBoxes=False, recalcTimestamp=False); order = list(f.getGlyphOrder()); NG = len(order)
+    f = TTFont(src, lazy=True, recalcBBoxes=False, recalcTimestamp=False); f.cfg[OPTIMIZE_FONT_SPEED] = "speed" in sys.argv[6:]; order = list(f.getGlyphOrder()); NG = len(order)
     gids = {}; comps = []; records = {}; cs = {}; RG = Regions(); stat = collections.Counter(); models = PL["models"]; sm = PL["smodels"]
     def gid(key):
         if key not in gids: gids[key] = NG + len(comps); comps.append(component(models[key] [1:] if isinstance(key, int) else sm[key[0]][key[1]], RG))
@@ -233,7 +234,7 @@ if __name__ == "__main__":
             if isinstance(x, ot.VarIdxMap): x.mapping.update((n, 0) for n in names)
     fam = next(n.toUnicode() for n in h["name"].names if n.nameID == 1 and n.langID == 0x409); ps = h["name"].getDebugName(6).split("-")[0]   # own family name, so that both can be installed
     for n in h["name"].names:
-        if n.nameID in (1, 3, 4, 6, 16) or n.nameID > 255: n.string = n.toUnicode().replace(fam, fam + " VARClaude").replace(ps + "-", ps + "VARClaude-")
+        if n.nameID in (1, 3, 4, 6, 16) or n.nameID > 255: n.string = n.toUnicode().replace(fam, fam + " VARClaudia").replace(ps + "-", ps + "VARClaudia-")
     nid = h["name"].addMultilingualName({"en": "Component shape"}, h, mac=False)
     for i in range(NAX):
         x = _f_v_a_r.Axis(); x.axisTag = "C%03d" % i; x.minValue, x.defaultValue, x.maxValue, x.flags, x.axisNameID = -1, 0, 1, 1, nid; h["fvar"].axes.append(x)

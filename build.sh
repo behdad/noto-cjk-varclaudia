@@ -3,7 +3,7 @@
 # Needs a clone of notofonts/noto-cjk in noto-cjk/, and FONTTOOLS and HARFBUZZ (with its build/) if not in the home folder.
 set -e; F=$1; FROM=${2:-extract}; H=$(cd "$(dirname "$0")" && pwd); T=$H/tools; W=${WORKDIR:-$H/work}; mkdir -p "$W" "$H/fonts"
 HB=${HARFBUZZ:-$HOME/harfbuzz}; export PYTHONPATH=${FONTTOOLS:-$HOME/fonttools}/Lib:$T OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 FLEXIBLAS_NUM_THREADS=1
-src() { echo "$H/noto-cjk/$F/Variable/OTF/Noto${F}CJK$1-VF.otf"; }; DST=$H/fonts/Noto${F}CJKjp-VARClaude-VF.otf
+src() { echo "$H/noto-cjk/$F/Variable/OTF/Noto${F}CJK$1-VF.otf"; }; DST=$H/fonts/Noto${F}CJKjp-VARClaudia-VF.otf
 case $FROM in extract) python3 $T/extract.py $(src jp) $W/$F.pkl;&
 label) python3 $T/labels.py $W/$F.pkl $W/$F.lab.pkl $(for r in jp kr sc tc hk; do src $r; done);&
 parse) python3 $T/parse.py $W/$F.pkl $W/$F.lab.pkl $H/data/ids.txt $W/$F.nodes.pkl;&
