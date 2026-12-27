@@ -88,9 +88,9 @@ The Sans fonts take their line metrics from the original OTF (ascender 1160, des
 VARClaudia is `VARC` plus Claude: the fonts are the work of [Claude](https://www.anthropic.com/claude), Anthropic's AI
 model. They revive the idea of [smarties](https://github.com/googlefonts/smarties), which works out shared, variable
 parts from the finished outlines of a font. smarties did that for Hangul. For kanji it got stuck on compatibility: the
-same radical is drawn with its strokes in a different order from one character to the next. Here Claude matched them
-up, partly by looking at the glyphs, and then shaped the conversion around these two fonts instead of keeping it
-general.
+same radical is drawn with its strokes in a different order from one character to the next. Here the code matches
+them up by position and shape. Claude looked at the glyphs to design that, and to sort the strokes that are left over
+into classes, and shaped the conversion around these two fonts instead of keeping it general.
 
 So the fonts are the deliverable, and the scripts are the scratchpad they were made on.
 
