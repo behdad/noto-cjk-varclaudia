@@ -4,6 +4,7 @@ The fonts are the product; the scripts only have to build them. Read [README.md]
 
 - **Documentation holds what is true now.** Record every finding about size, speed and formats in `README.md`, and
   replace numbers when they change. What changed, and what was tried before, goes into commit messages.
+- **Add an entry to `NEWS.md` for every release**: what changed for those who use or build the fonts, and the new sizes.
 - **Fonts are not committed.** They go into GitHub releases: `package.sh` checks everything and stages the files in
   `dist/`. The demo page is deployed from the latest release.
 - **Check every change** with `./build.sh Sans build` and `./build.sh Serif build`. The limit is 2 units at the worst

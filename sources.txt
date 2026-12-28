@@ -1,6 +1,6 @@
 https://github.com/notofonts/noto-cjk f8d157532fbfaeda587e826d4cd5b21a49186f7c
-https://github.com/fonttools/fonttools a89e7bf4592633529adc347bbbf2ad63c7ad2423
+https://github.com/fonttools/fonttools 2191a70e03309b5ff8372a30e4f842c954edb8b7
 https://github.com/harfbuzz/harfbuzz d862a7d4de12acc02d00bbb8c76dd4952f2204ab
 https://gitlab.freedesktop.org/freetype/freetype 7f8530a61d4619cccd20009ad41bcd578703d71f with merge requests 497-511
-https://github.com/googlefonts/fontations 47dc906e3a90de658fb91de56c12771ee08fd72b with pull requests 2597-2602 and 2604
+https://github.com/googlefonts/fontations 47dc906e3a90de658fb91de56c12771ee08fd72b with pull requests 2597-2602 and 2604-2607
 https://github.com/cjkvi/cjkvi-ids (data/ids.txt)

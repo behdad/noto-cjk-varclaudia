@@ -4,7 +4,7 @@ Compact versions of the variable [Noto Sans CJK and Noto Serif CJK](https://gith
 fonts, built with the `VARC` (variable composites) table of ISO/IEC 14496-22:2026.
 
 The original fonts store every kanji as a full outline. These store shared parts, radicals such as 氵 or 木, pairs of
-strokes and single strokes: 2,220 in Sans and 2,541 in Serif. Each kanji is described as adjusted parts placed next to
+strokes and single strokes: 2,213 in Sans and 2,533 in Serif. Each kanji is described as adjusted parts placed next to
 each other, on average 8.42 in Sans and 9.57 in Serif. What several kanji have in common is stored once.
 
 <picture>
@@ -14,21 +14,22 @@ each other, on average 8.42 in Sans and 9.57 in Serif. What several kanji have i
 
 | | Original | VARClaudia | | Original WOFF2 | VARClaudia WOFF2 | |
 |---|---:|---:|---:|---:|---:|---:|
-| Noto Sans CJK JP, OTF | 30,766,960 | 9,955,900 | 32.4% | 13,502,912 | 7,538,864 | 55.8% |
-| Noto Sans CJK JP, TTF | 36,174,296 | 10,810,768 | 29.9% | 14,266,772 | 7,841,248 | 55.0% |
-| Noto Serif CJK JP, OTF | 55,409,748 | 13,054,016 | 23.6% | 19,762,528 | 9,717,732 | 49.2% |
-| Noto Serif CJK JP, TTF | 59,929,612 | 13,921,364 | 23.2% | 21,615,080 | 10,156,784 | 47.0% |
+| Noto Sans CJK JP, OTF | 30,766,960 | 9,413,156 | 30.6% | 13,502,912 | 7,091,384 | 52.5% |
+| Noto Sans CJK JP, TTF | 36,174,296 | 10,287,684 | 28.4% | 14,266,772 | 7,414,612 | 52.0% |
+| Noto Serif CJK JP, OTF | 55,409,748 | 12,307,928 | 22.2% | 19,762,528 | 9,131,716 | 46.2% |
+| Noto Serif CJK JP, TTF | 59,929,612 | 13,210,812 | 22.0% | 21,615,080 | 9,593,172 | 44.4% |
 
 Sizes are in bytes. **The price is speed:** in [skrifa](https://github.com/googlefonts/fontations), which Chrome uses,
-the OTFs take 5 to 6 times as long to draw as the original OTFs, and the TTFs 5 times as long as the original TTFs
+the OTFs take 5 to 6 times as long to draw as the original OTFs, and the TTFs 4 to 5 times as long as the original TTFs
 ([details](#speed)). All timings here are with the pull requests and merge requests listed [at the
 end](#changes-in-the-renderers).
 
 The OTF and the TTF are built from the same parts, within the same error limit. **The TTF is the better choice**,
-because it draws 1.7 to 2.1 times as fast as the OTF.
+because it draws 1.8 to 2.2 times as fast as the OTF.
 
 **[Try them in the browser](https://behdad.github.io/noto-cjk-varclaudia/)** (needs a custom Chromium build, see below;
-others show images) or [download the fonts](https://github.com/behdad/noto-cjk-varclaudia/releases/latest).
+others show images) or [download the fonts](https://github.com/behdad/noto-cjk-varclaudia/releases/latest). [NEWS.md](NEWS.md)
+lists what changed in each release.
 
 **What stays the same:** the characters, variation sequences, widths, vertical origins, layout features and weight
 range. Each font has the forms for Japan, Korea, China, Taiwan and Hong Kong, selected by the language of the text;
@@ -61,7 +62,7 @@ of this work:
 | FreeType 2.15 (development version) | yes | yes |
 | skrifa 0.50 (development version), used by Chrome | yes | yes |
 
-At those weights, all three draw the same outlines to within 0.02 units. FreeType 2.15.0, the last release, is not
+At those weights, all three draw the same outlines to within 0.04 units. FreeType 2.15.0, the last release, is not
 enough: in the TTFs it leaves nearly all glyphs made of parts empty, and in the OTFs it drops the fractions of
 coordinates.
 
@@ -131,28 +132,33 @@ So the fonts are the deliverable, and the scripts are the scratchpad they were m
      trains the parts once more with the exact price of every reference.
    - `tools/thin.py` takes out of each part what it can do without: a deformation, what bold adds to it, or, in `CFF2`,
      the movement of a point relative to the one before it.
-
-   In the end, a reference to a part takes 16.8 bytes on average in Sans and 17.2 in Serif.
 8. **`tools/share.py`** looks for outlines that are left over and occur more than once, moved or a little different:
    whole symbols, jamo and enclosed characters, and what remains of kanji next to their parts. They become parts, too.
    Kana, Latin letters and common punctuation stay complete outlines, because they would take two to three times as long
    to draw.
-9. **`tools/nest.py`** finds groups of references that several glyphs have in common, such as the left half of a kanji.
-   A group becomes a hidden glyph, and the glyphs refer to it. Groups never contain other groups. The 12,895 groups make
-   the Sans OTF 8% smaller, and the 8,198 in Serif 4%.
-10. **`tools/build.py`** writes the font. The deformations become 16 hidden axes, `C000` to `C015`, which all parts
+9. **`tools/train.py`** trains all parts once more, this time with all their uses. In the trainings before, each use
+   pulls the part towards the reference that it has, and soon no use finds a shorter one any more. Here, a use that
+   just misses a shorter reference pulls the part towards that one, too. The errors count with their square at first,
+   so that a part can change a lot, and with their eighth power in the end, which brings every point back within the
+   limit. This is done six times, and in between each use moves to the part with the same strokes that has become the
+   cheapest for it. `tools/train.cc` looks for the references. They become 8% shorter: in the end, a reference to a
+   part takes 15.4 bytes on average in Sans and 15.8 in Serif.
+10. **`tools/nest.py`** finds groups of references that several glyphs have in common, such as the left half of a
+    kanji. A group becomes a hidden glyph, and the glyphs refer to it. Groups never contain other groups. The 11,685
+    groups make the Sans OTF 7% smaller, and the 7,320 in Serif 3%.
+11. **`tools/build.py`** writes the font. The deformations become 16 hidden axes, `C000` to `C015`, which all parts
     share. The parts become glyphs without a character. They are ordinary variable glyphs, stored in `CFF2` in the OTF,
     and as cubic and quadratic curves in `GLYF` and `GVAR` in the TTF. The contours that no part covers, 0.7% in Sans
-    and 1.0% in Serif, become such glyphs too: 2,029 glyphs in Sans and 3,753 in Serif have parts and an outline of
+    and 1.0% in Serif, become such glyphs too: 1,995 glyphs in Sans and 3,746 in Serif have parts and an outline of
     their own.
-11. **`tools/layout.py`** sets the order of the glyphs and rebuilds `GSUB` and `GPOS` for it. The glyphs made of parts
+12. **`tools/layout.py`** sets the order of the glyphs and rebuilds `GSUB` and `GPOS` for it. The glyphs made of parts
     come last, except for a few simple kanji, so `CharStrings`, `LOCA` and `GVAR` end before them: in the OTFs,
-    `CharStrings` has entries for only 8,202 of the 82,449 glyphs in Sans (10%) and 11,761 of 79,261 in Serif (15%). The
+    `CharStrings` has entries for only 8,184 of the 81,267 glyphs in Sans (10%) and 11,748 of 78,382 in Serif (15%). The
     Hangul syllables stand before the kanji, so the list of advances in `HMTX` can end after them. The groups that are
     used most follow, because a reference to a glyph ID below 64k is two bytes shorter. The kanji that no layout table
     mentions and the other groups stand at the very end, and only they get IDs beyond 64k, so `GSUB` and `GPOS` stay
     16-bit. Within each of these sets, the glyphs follow the order of their characters, which keeps `cmap` small.
-12. **The checks** compare both files with the original OTF through HarfBuzz: `tools/compare.cc` compares every contour,
+13. **The checks** compare both files with the original OTF through HarfBuzz: `tools/compare.cc` compares every contour,
     the advances and the vertical origins, and `tools/shape.cc` compares character mapping and about 3.5 million shaping
     results in five languages. `compare` then checks that FreeType and skrifa draw the new fonts as HarfBuzz does. Any
     difference above the limit fails the build. `package.sh` also runs `tools/bounds.py`, which checks the bounding
@@ -166,13 +172,13 @@ renderers and both formats: a reference counts for 1.5 bytes more, and 1,000 num
 
 A part has up to 16 axes, each in two directions, alone and combined with the weight. Parts with axes have 38 variation
 regions on average in Sans and 40 in Serif. The parts that are used most have more, so a part drawn for a glyph has 52
-in Sans and 53 in Serif. The glyph sets only some of the axes, on average 7.9 per part in Sans and 8.2 in Serif.
+in Sans and 53 in Serif. The glyph sets only some of the axes, on average 7.3 per part in Sans and 7.6 in Serif.
 
 - In `CFF2`, a glyph lists the deltas of all regions before each `blend` operator, so a renderer has to read them all,
-  even those multiplied by zero. Drawing all Sans glyphs means reading 530 million numbers, 24 times as many as the 22
-  million in the original; about 66% of them have no effect.
+  even those multiplied by zero. Drawing all Sans glyphs means reading 519 million numbers, 24 times as many as the 22
+  million in the original; about 69% of them have no effect.
 - In `GVAR`, each region's deltas are a separate block with a known size, so a renderer skips the ones it doesn't need.
-- `CFF2` is smaller, by 0.9 MB (8%) for Sans and 0.9 MB (6%) for Serif: each region costs 4 bytes per glyph in `GVAR`,
+- `CFF2` is smaller, by 0.9 MB (9%) for Sans and 0.9 MB (7%) for Serif: each region costs 4 bytes per glyph in `GVAR`,
   points take a flag byte in `GLYF`, and there are two offset tables instead of one.
 
 Other findings:
@@ -183,15 +189,15 @@ Other findings:
   the cubics qualify. Limits of 2.5 or 3 units would drop only 1–6% more of the parts' data.
 - Each part lists only the regions it uses, and `tools/build.py` merges similar lists where that saves bytes. This also
   keeps the variation store of the OTFs below 65,535 bytes. The standard allows larger ones, but older tools don't.
-  Tighter lists would not help `CFF2` much. Of its deltas, 14% (Sans) and 24% (Serif) are zero, but one list per contour
+  Tighter lists would not help `CFF2` much. Of its deltas, 13% (Sans) and 26% (Serif) are zero, but one list per contour
   would save less than 0.3% of them, because nearly every region moves every contour, and the lists would take more
-  bytes than that. Even one list per number would change the size of these deltas by only +2% (Sans) and −0.3% (Serif),
-  counting 3 bytes to select each list but not the lists themselves, and save 14% and 24% of the numbers read. The rest
+  bytes than that. Even one list per number would change the size of these deltas by only +3% (Sans) and −1.5% (Serif),
+  counting 3 bytes to select each list but not the lists themselves, and save 14% and 27% of the numbers read. The rest
   of the waste is in axes that a glyph leaves at zero, which only skipping can avoid.
-- Leaving out `GVAR` deltas that can be interpolated from their neighbours saves 1.6% for Sans and 0.4% for Serif (1.0%
-  and nothing in WOFF2), but makes drawing 18–33% slower. The fonts contain all deltas; `iup` as an argument of
+- Leaving out `GVAR` deltas that can be interpolated from their neighbours saves 1.7% for Sans and 0.7% for Serif (1.1%
+  and nothing in WOFF2), but makes drawing 31–54% slower. The fonts contain all deltas; `iup` as an argument of
   `tools/build.py` makes the smaller version.
-- fontTools' `OPTIMIZE_FONT_SPEED` makes the OTFs 5–6% larger and changes the drawing time by at most 1.3%. It is off.
+- fontTools' `OPTIMIZE_FONT_SPEED` makes the OTFs 4% larger and changes the drawing time by at most 1.0%. It is off.
 - Chinese regional forms take two steps in `GSUB`. China, Taiwan and Hong Kong share lookups from the Japanese glyph to
   a regional form, and each has a lookup of its own for its exceptions. With the glyphs of the two steps next to each
   other, `GSUB` and `GPOS` together take less than half the space they take in the original. Text in Chinese and Korean
@@ -212,12 +218,12 @@ Time to draw every glyph of the original once at weight 400, without rasterizing
 
 | | | Original OTF | VARClaudia OTF | | Original TTF | VARClaudia TTF | |
 |---|---|---:|---:|---:|---:|---:|---:|
-| Sans | skrifa | 157 | 940 | 6.0× | 102 | 540 | 5.3× |
-| | HarfBuzz | 92 | 942 | 10.2× | 66 | 491 | 7.5× |
-| | FreeType | 236 | 1,055 | 4.5× | 122 | 593 | 4.8× |
-| Serif | skrifa | 289 | 1,343 | 4.7× | 155 | 703 | 4.5× |
-| | HarfBuzz | 170 | 1,341 | 7.9× | 98 | 647 | 6.6× |
-| | FreeType | 354 | 1,518 | 4.3× | 184 | 784 | 4.3× |
+| Sans | skrifa | 159 | 914 | 5.8× | 104 | 509 | 4.9× |
+| | HarfBuzz | 93 | 917 | 9.9× | 66 | 462 | 7.0× |
+| | FreeType | 238 | 1,029 | 4.3× | 123 | 564 | 4.6× |
+| Serif | skrifa | 296 | 1,353 | 4.6× | 157 | 696 | 4.4× |
+| | HarfBuzz | 173 | 1,356 | 7.8× | 100 | 625 | 6.2× |
+| | FreeType | 358 | 1,491 | 4.2× | 186 | 757 | 4.1× |
 
 These are medians of five runs of `tools/bench.py`, which draws with HarfBuzz's draw functions through each renderer.
 All three are development versions with the pull requests and merge requests listed [at the
@@ -230,48 +236,48 @@ Shaping 2,000 different kanji with `hb-shape`, in nanoseconds per character (OTF
 
 | | Sans, original | VARClaudia | | Serif, original | VARClaudia | |
 |---|---:|---:|---:|---:|---:|---:|
-| Japanese | 77 | 50 | 65% | 82 | 53 | 65% |
-| Chinese (China) | 133 | 167 | 126% | 137 | 163 | 119% |
-| Chinese (Taiwan) | 137 | 195 | 142% | 140 | 205 | 146% |
-| Chinese (Hong Kong) | 135 | 185 | 137% | 138 | 193 | 140% |
-| Korean | 117 | 117 | 100% | 120 | 127 | 106% |
+| Japanese | 77 | 48 | 62% | 82 | 52 | 63% |
+| Chinese (China) | 132 | 155 | 117% | 137 | 162 | 118% |
+| Chinese (Taiwan) | 137 | 193 | 141% | 138 | 205 | 149% |
+| Chinese (Hong Kong) | 135 | 183 | 136% | 140 | 192 | 137% |
+| Korean | 115 | 115 | 100% | 120 | 127 | 106% |
 
 In Chinese, regional forms go through three or four lookups instead of two. In Korean there are still two lookups, but
 with more subtables. That makes at most 0.13 ms more for the 2,000 characters.
 
-Rasterizing takes 4 to 13% longer than for the original. FreeType, average microseconds per glyph of the original,
+Rasterizing takes 3 to 9% longer than for the original. FreeType, average microseconds per glyph of the original,
 unhinted, at weight 400 (medians of three runs of `tools/raster.cc`):
 
 | | Load | Render 16 px | 32 px | 64 px | 128 px |
 |---|---:|---:|---:|---:|---:|
-| Sans, original OTF | 3.3 | 2.9 | 5.0 | 8.8 | 15.5 |
-| Sans, original TTF | 1.4 | 2.9 | 5.0 | 8.7 | 14.9 |
-| Sans, VARClaudia OTF | 15.9 (4.8×) | 3.1 (+9%) | 5.5 (+9%) | 9.7 (+10%) | 17.4 (+12%) |
-| Sans, VARClaudia TTF | 8.8 (6.1×) | 3.1 (+5%) | 5.4 (+7%) | 9.5 (+9%) | 16.9 (+13%) |
-| Serif, original OTF | 5.1 | 4.1 | 7.1 | 12.6 | 22.5 |
-| Serif, original TTF | 2.1 | 4.2 | 7.2 | 12.6 | 22.2 |
-| Serif, VARClaudia OTF | 22.9 (4.5×) | 4.4 (+7%) | 7.6 (+6%) | 13.6 (+7%) | 24.6 (+9%) |
-| Serif, VARClaudia TTF | 11.6 (5.5×) | 4.4 (+4%) | 7.6 (+7%) | 13.7 (+8%) | 24.6 (+11%) |
+| Sans, original OTF | 3.4 | 2.9 | 5.1 | 8.9 | 15.6 |
+| Sans, original TTF | 1.5 | 3.0 | 5.1 | 8.8 | 15.1 |
+| Sans, VARClaudia OTF | 16.0 (4.8×) | 3.2 (+9%) | 5.4 (+6%) | 9.4 (+6%) | 16.5 (+6%) |
+| Sans, VARClaudia TTF | 8.4 (5.8×) | 3.1 (+3%) | 5.3 (+3%) | 9.1 (+4%) | 15.9 (+5%) |
+| Serif, original OTF | 5.2 | 4.2 | 7.2 | 12.8 | 22.7 |
+| Serif, original TTF | 2.1 | 4.2 | 7.2 | 12.7 | 22.3 |
+| Serif, VARClaudia OTF | 22.5 (4.4×) | 4.4 (+6%) | 7.5 (+5%) | 13.3 (+4%) | 23.8 (+5%) |
+| Serif, VARClaudia TTF | 11.4 (5.4×) | 4.4 (+3%) | 7.5 (+5%) | 13.4 (+5%) | 23.8 (+7%) |
 
 Decoding a whole WOFF2 file with Google's `woff2` library (`tools/unwoff.cc`), and the same per glyph of the
 original:
 
 | | Original OTF | VARClaudia OTF | | Original TTF | VARClaudia TTF | |
 |---|---:|---:|---:|---:|---:|---:|
-| Sans | 110 ms, 1.68 µs | 56 ms, 0.85 µs | 51% | 175 ms, 2.66 µs | 58 ms, 0.89 µs | 33% |
-| Serif | 191 ms, 2.91 µs | 74 ms, 1.13 µs | 39% | 291 ms, 4.44 µs | 76 ms, 1.16 µs | 26% |
+| Sans | 112 ms, 1.70 µs | 52 ms, 0.79 µs | 47% | 176 ms, 2.68 µs | 56 ms, 0.85 µs | 32% |
+| Serif | 192 ms, 2.93 µs | 68 ms, 1.03 µs | 35% | 291 ms, 4.44 µs | 71 ms, 1.08 µs | 24% |
 
-So in skrifa, the time saved in decoding the TTF pays for the slower drawing of the first 17,400 (Sans) or 25,700
+So in skrifa, the time saved in decoding the TTF pays for the slower drawing of the first 19,400 (Sans) or 26,800
 (Serif) different glyphs.
 
 The TTFs gain more than the OTFs because WOFF2 stores `glyf` in a form of its own, which has to be turned back into a
-table; `GLYF` is stored as it is. In Sans, unpacking alone takes 107 ms for the original TTF and nearly all of the 58 ms
+table; `GLYF` is stored as it is. In Sans, unpacking alone takes 107 ms for the original TTF and nearly all of the 56 ms
 for VARClaudia. Chromium also checks the font. There, loading the WOFF2 from memory takes this long:
 
 | | Original OTF | VARClaudia OTF | | Original TTF | VARClaudia TTF | |
 |---|---:|---:|---:|---:|---:|---:|
-| Sans | 192 ms | 81 ms | 42% | 322 ms | 89 ms | 28% |
-| Serif | 287 ms | 104 ms | 36% | 501 ms | 113 ms | 23% |
+| Sans | 193 ms | 75 ms | 39% | 321 ms | 83 ms | 26% |
+| Serif | 289 ms | 97 ms | 33% | 500 ms | 106 ms | 21% |
 
 ## Changes in the renderers
 
@@ -312,7 +318,7 @@ glyph is a [proposal](https://github.com/harfbuzz/boring-expansion-spec/pull/184
 
 ## Building
 
-You need Linux, Python 3 with NumPy and SciPy, GCC, a recent development version of
+You need Linux on a processor with AVX2, Python 3 with NumPy and SciPy, GCC, a recent development version of
 [fontTools](https://github.com/fonttools/fonttools), and a [HarfBuzz](https://github.com/harfbuzz/harfbuzz) checkout
 built in its `build` folder. [sources.txt](sources.txt) lists the revisions used.
 
@@ -330,15 +336,18 @@ Each command builds and checks an OTF and a TTF. The renderer checks need a Harf
 Fontations, and pass only with the changes above. Set `FREETYPE` to the folder of a `libfreetype` to use that one
 instead of the installed one.
 
-The fonts go to `fonts/` and intermediate files to `work/` (about 1.3 GB for both families); git ignores both. To start
-from a later step, name it: `./build.sh Sans build` rebuilds the font from the saved fit. On a Ryzen 9 5900X (12 cores),
-building both families at the same time, with 12 processes each, takes about 50 minutes for Sans and 70 for Serif. About
-half of that is `assign.py` and a quarter `choose.py`; writing and checking the fonts takes about 2 minutes. `JOBS` sets
-the number of worker processes for most steps.
+The fonts go to `fonts/` and intermediate files to `work/` (about 1.4 GB for both families); git ignores both. To start
+from a later step, name it: `./build.sh Sans build` rebuilds the font from the saved fit. On a Ryzen 9 5900X (12
+cores), building both families at the same time, with 12 processes each, takes about 75 minutes for Sans and 95 for
+Serif. About a third of that is `assign.py`, and a quarter each `choose.py` and `train.py`; writing and checking the
+fonts takes about 2 minutes. `JOBS` sets the number of worker processes for most steps.
 
-Builds are reproducible: on the same machine, with the same versions of the compiler and the libraries, they give the
-same fonts, byte for byte. Those of the current release are listed in its notes. Elsewhere, the last digits of a
-calculation can differ, and with them the choice of the parts and the size of the fonts.
+Builds are reproducible on the same machine: with the same versions of the compiler and the libraries, they give the
+same fonts, byte for byte. The versions used for the current release are listed in its notes. On another machine, the
+fonts may come out a little different, because of floating-point arithmetic. The C++ helpers are compiled for the
+processor they run on, and the libraries behind NumPy and SciPy choose their code by processor, too, so sums can be
+rounded differently in the last digits. That is enough to tip the choice between two parts that cost almost the same,
+and with it the size of the fonts. Such fonts have to pass the same checks: no point is off by more than 2 units.
 
 `./proof.sh` renders the samples above (it also needs ImageMagick), and `./package.sh` repeats the checks and stages
 the release files in `dist/` (it also needs the Python module `brotli`).
@@ -358,12 +367,10 @@ the release files in `dist/` (it also needs the Python module `brotli`).
 
 ## Status
 
-- The goal was 40% of the original size, before WOFF2, and both families are below it. `VARC` is 74% of the Sans OTF.
+- The goal was 40% of the original size, before WOFF2, and both families are below it. `VARC` is 73% of the Sans OTF.
 - The parts that `assign.py` can choose from come from `choose.py`, which knows only an estimate of the final prices.
-- Twelve times as many rounds of the present training would save less than 0.4%, in a test with 48 parts of Sans. A
-  different training, which also pulls a part towards shorter references that some of its uses only just miss, saves 4.5%
-  (Sans) and 3.4% (Serif) of the bytes of parts and references, in a test with 96 parts of each family. The build
-  doesn't do that yet.
+- More rounds of the last training would save little: the last two of the six together save less than 0.2% of what the
+  parts and references cost.
 
 ## Licenses
 
