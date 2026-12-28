@@ -75,17 +75,20 @@ def level(o):
     g = o["tie"]; h = len(g); n = np.bincount(g, minlength=h)[g]; f = lambda M: np.stack([np.bincount(g, r, h)[g] for r in M]) / n if len(M) else M; z = lambda D: np.concatenate([f(D[:, :h]), f(D[:, h:])], 1); c = o["c"]; b = np.rint(f((c[h:] - c[:h])[None])[0]); a = np.rint((c[:h] + c[h:] - b) / 2)
     return dict(o, c=np.concatenate([a, a + b]), Dp=z(o["Dp"]), Dn=z(o["Dn"]))
 def whole(o): return dict(o, **{x: np.rint(o[x]).astype(np.int64) for x in ("c", "Dp", "Dn")})
+def normal(W, V, R):
+    """weighted least squares for every column of R -> matrices (d, n, n), right sides (d, n).  The matrices are symmetric: each product of two columns of W is taken once"""
+    n = W.shape[1]; a, b = np.triu_indices(n); S = V.T @ (W[:, a] * W[:, b]); M = np.empty((V.shape[1], n, n)); M[:, a, b] = S; M[:, b, a] = S; return M, (V * R).T @ W
 def update(o, X, A, T, tol=2.):
     """refit all outlines to the codes, with more weight on the coordinates close to the limit.  A side that a direction lacks stays away"""
     d = X.shape[1]; h = d // 2; K = len(o["P"]); Z = A / np.array(o["P"], float); W = np.concatenate([np.ones((len(A), 1)), np.maximum(Z, 0), np.maximum(-Z, 0)], 1); D = np.concatenate([o["c"][None], o["Dp"], o["Dn"]]).astype(float); a, b = sides(D); a[0] = b[0] = True
-    R = X - np.tile(T, h) - W @ D; V = np.minimum(np.abs(R) / tol, 1.5) ** 4 + .05; same = a & ~b; ein = lambda s, *q: np.einsum(s, *q, optimize=True)
+    R = X - np.tile(T, h) - W @ D; V = np.minimum(np.abs(R) / tol, 1.5) ** 4 + .05; same = a & ~b
     def solve(M, y): n = M.shape[1]; return np.linalg.solve(M + .0003 * len(X) * np.eye(n), y[:, :, None])[:, :, 0].T
     if not same.any():          # light and bold don't depend on each other
-        for on, z in (a, slice(0, h)), (a | b, slice(h, d)): w = W[:, on]; D[on, z] += solve(ein("ia,id,ib->dab", w, V[:, z], w), ein("ia,id,id->da", w, V[:, z], R[:, z]))
+        for on, z in (a, slice(0, h)), (a | b, slice(h, d)): D[on, z] += solve(*normal(W[:, on], V[:, z], R[:, z]))
         D[~a, :h] = 0
     else:
         two = a & b; bold = b & ~a; f, m = two.sum(), same.sum(); L = np.zeros((len(X), 2 * f + m + bold.sum())); B = L.copy(); L[:, :f] = B[:, f:2 * f] = W[:, two]; L[:, 2 * f:2 * f + m] = B[:, 2 * f:2 * f + m] = W[:, same]; B[:, 2 * f + m:] = W[:, bold]
-        x = solve(ein("ia,id,ib->dab", L, V[:, :h], L) + ein("ia,id,ib->dab", B, V[:, h:], B), ein("ia,id,id->da", L, V[:, :h], R[:, :h]) + ein("ia,id,id->da", B, V[:, h:], R[:, h:]))
+        x = solve(*(p + q for p, q in zip(normal(L, V[:, :h], R[:, :h]), normal(B, V[:, h:], R[:, h:]))))
         D[two, :h] += x[:f]; D[two, h:] += x[f:2 * f]; D[same, :h] += x[2 * f:2 * f + m]; D[same, h:] = D[same, :h]; D[bold, h:] += x[2 * f + m:]
     o = dict(o, c=D[0], Dp=D[1:1 + K], Dn=D[1 + K:]); return whole(level(o) if "tie" in o else o)
 def sharpen(o, X, A, T):
