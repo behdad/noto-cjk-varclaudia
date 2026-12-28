@@ -27,7 +27,8 @@ static void inverse(Wk &k) { // of the last normal matrix
   int n = k.n; F Z[NM][NM] = {{0}}; for (int c = 0; c < n; c++) for (int i = c; i < n; i++) { F t = i == c; for (int h = c; h < i; h++) t -= k.L[i][h] * Z[h][c]; Z[i][c] = t / k.L[i][i]; }
   for (int i = 0; i < n; i++) for (int j = 0; j <= i; j++) { F v = 0; for (int q = i; q < n; q++) v += Z[q][i] * Z[q][j]; k.I[i][j] = k.I[j][i] = v; } }
 // lower the worst residual over the reals by weighted least squares, weights |r|^(2^pw), with a line search on the sum of 16th powers
-static F relax(const Mod &M, const F *y, Sol &s, Wk &k, int its, int p0, F stop) {
+// limit: give up as soon as the weighted least squares prove that no fit reaches it
+static F relax(const Mod &M, const F *y, Sol &s, Wk &k, int its, int p0, F stop, F limit = 0) {
   F e = resid(M, y, s, k.r), best = e; int R = M.R, same = 0; Sol bs = s;
   for (int it = 0; it < its; it++) {
     int pw = std::min(p0 + it / 2, 4), n = 0; F sc = 1 / std::max(e, 1e-6f);
@@ -38,10 +39,10 @@ static F relax(const Mod &M, const F *y, Sol &s, Wk &k, int its, int p0, F stop)
     k.n = n; if (!n) break; F tr = 0;
     for (int i = 0; i < n; i++) { const F *a = k.wb[i]; for (int j = 0; j <= i; j++) { F v = 0; const F *b = k.b[j]; for (int q = 0; q < R; q++) v += a[q] * b[q]; k.M[i][j] = v; } F v = 0; for (int q = 0; q < R; q++) v += a[q] * k.r[q]; k.g[i] = v; tr += k.M[i][i]; }
     for (int i = 0; i < n; i++) k.M[i][i] += 1e-5f * k.M[i][i] + 1e-7f * tr / n + 1e-12f;
-    if (!chol(k, n)) { k.n = 0; break; } solve(k, n); std::memset(k.d, 0, R * sizeof(F)); for (int i = 0; i < n; i++) { F x = k.x[i]; const F *b = k.b[i]; for (int q = 0; q < R; q++) k.d[q] += x * b[q]; }
+    if (!chol(k, n)) { k.n = 0; break; } solve(k, n); F low = 0; if (limit > 0 && pw) { F a = 0, b = 0; for (int i = 0; i < R; i++) a += k.w[i] * k.r[i] * k.r[i], b += k.w[i]; for (int i = 0; i < n; i++) a -= k.g[i] * k.x[i]; low = a / b; } std::memset(k.d, 0, R * sizeof(F)); for (int i = 0; i < n; i++) { F x = k.x[i]; const F *b = k.b[i]; for (int q = 0; q < R; q++) k.d[q] += x * b[q]; }
     F t = 1; if (pw) { F l = 0, h = 1.2f, a = l + .382f * (h - l), b = h - .382f * (h - l), fa = p16(k.r, k.d, a, sc, R), fb = p16(k.r, k.d, b, sc, R); for (int q = 0; q < 7; q++) if (fa < fb) { h = b; b = a; fb = fa; a = l + .382f * (h - l); fa = p16(k.r, k.d, a, sc, R); } else { l = a; a = b; fa = fb; b = h - .382f * (h - l); fb = p16(k.r, k.d, b, sc, R); } t = (l + h) / 2; }
-    for (int i = 0; i < n; i++) { int j = k.id[i]; F o = s.a[j], v = o + t * k.x[i]; if (j < M.K) { if (k.b[i] == M.B[0][j] ? v < 0 : v > 0) v = 0; } s.a[j] = std::min(M.hi[j], std::max(M.lo[j], v)); }
-    F e2 = resid(M, y, s, k.r); same = e2 < best * .9995f ? 0 : same + 1; if (e2 < best) best = e2, bs = s; e = e2; if (best <= stop) break; if (same >= 3 && pw >= 3) break; }
+    bool flat = true; for (int i = 0; i < n; i++) { int j = k.id[i]; F o = s.a[j], v = o + t * k.x[i], v0 = v; if (j < M.K) { if (k.b[i] == M.B[0][j] ? v < 0 : v > 0) v = 0; } s.a[j] = std::min(M.hi[j], std::max(M.lo[j], v)); if (limit > 0) flat &= s.a[j] == v0; }
+    F e2 = resid(M, y, s, k.r); same = e2 < best * .9995f ? 0 : same + 1; if (e2 < best) best = e2, bs = s; e = e2; if (best <= stop) break; if (limit > 0 && low > limit * limit * (flat ? 1.02f : 1.5f)) break; if (same >= 3 && pw >= 3) break; }
   s = bs; s.e = best; return best; }
 static F integer(const Mod &M, const F *y, Sol &s, Wk &k, F tol) {
   int R = M.R, n = 0, id[NM]; bool ok[2 * NM]; for (int j = 0; j < M.n; j++) if (s.S >> j & 1) { s.a[j] = std::min(M.hi[j], std::max(M.lo[j], std::rint(s.a[j]))); id[n++] = j; }
