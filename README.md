@@ -264,6 +264,15 @@ original:
 So in skrifa, the time saved in decoding the TTF pays for the slower drawing of the first 16,800 (Sans) or 25,400
 (Serif) different glyphs.
 
+The TTFs gain more than the OTFs because WOFF2 stores `glyf` in a form of its own, which has to be turned back into a
+table; `GLYF` is stored as it is. In Sans, unpacking alone takes 106 ms for the original TTF and 59 ms for VARClaudia.
+Chromium also checks the font. There, loading the WOFF2 from memory takes this long:
+
+| | Original OTF | VARClaudia OTF | | Original TTF | VARClaudia TTF | |
+|---|---:|---:|---:|---:|---:|---:|
+| Sans | 188 ms | 81 ms | 43% | 318 ms | 88 ms | 28% |
+| Serif | 280 ms | 104 ms | 37% | 493 ms | 113 ms | 23% |
+
 ## Changes in the renderers
 
 This work led to the following changes. The speeds in this document are with all of them, except for HarfBuzz 7084 and
