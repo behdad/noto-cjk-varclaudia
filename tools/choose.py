@@ -35,7 +35,7 @@ def strokeapply(a):
 
 def model(m): return parts.rescale(dict(sigs=list(m.sigs), c=m.c, Dp=np.asarray(m.Dp).reshape(-1, len(m.c)), Dn=np.asarray(m.Dn).reshape(-1, len(m.c)), P=[int(p) for p in m.P]))
 def partjob(a):
-    key, nodes = a; t0 = time.process_time(); insts = [[G[N[i][0]][j] for j in N[i][3]] for i in nodes]
+    key, nodes = a; insts = [[G[N[i][0]][j] for j in N[i][3]] for i in nodes]
     sigs, X, info = align(insts); nc = len(sigs); ln = [sum(1 if x == "l" else 3 for x in s) for s in sigs]; o = np.cumsum([0] + ln); T = o[-1]; m = len(nodes)
     alt = np.array([[BASE[N[i][0]][N[i][3][q]] for q in inf] for i, inf in zip(nodes, info)])
     def cols(ch):
@@ -46,8 +46,8 @@ def partjob(a):
             al = alt[sub][:, list(ch)].sum(1); q = best1(X[sub][:, cols(ch)], al, Coster([sigs[c] for c in ch]), TOL, KMAX) if len(ch) > 1 else None
             memo[ch] = al.sum() * k - (max(0, (q.save + q.fixed) * k - q.fixed) if q else 0)
         return memo[ch]
-    P = [(c,) for c in range(nc)]; lim = 6 + min(60, m / 15)
-    while len(P) > 1 and time.process_time() - t0 < lim:
+    P = [(c,) for c in range(nc)]
+    while len(P) > 1:
         pr = list(itertools.combinations(P, 2)); 
         if len(pr) > 45:   # many contours: only try neighbours in canonical position
             ctr = {p: X[:, cols(p)].reshape(m, -1, 2).mean((0, 1)) for p in P}; pr = sorted(pr, key=lambda q: np.abs(ctr[q[0]] - ctr[q[1]]).sum())[:45]
