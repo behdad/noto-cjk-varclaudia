@@ -105,6 +105,9 @@ def sharpen(o, X, A, T):
             if q < 1: continue
             y = np.clip(E @ n / q, 0, 1); n = fix(E.T @ y / max(y @ y, 1e-9)); R[u] = E - y[:, None] * n; D[s][j] = n; Z[u, j] = y * s
     return dict(o, Dp=np.rint(D[1]).astype(np.int64), Dn=np.rint(D[-1]).astype(np.int64))
+def large(o):
+    """whether a number takes more than 16 bits.  A direction can grow that much when all uses need very little of it"""
+    h = len(o["c"]) // 2; M = np.concatenate([o["c"][None], o["Dp"], o["Dn"]]); return max(np.abs(M).max(), np.abs(M[:, h:] - M[:, :h]).max()) > 32767
 def train(o, X, alt, rounds, n=600, full=4, patience=99, lists=None, f=1.):
     """alternate coding and refitting -> (bytes of the part and all its uses, estimated from a sample of n; part).  Every `full`-th round codes from
     scratch, the others start from the last codes.  Uses that almost fit take part with the best fit of all axes.  alt: price of a use without a code;
@@ -118,6 +121,7 @@ def train(o, X, alt, rounds, n=600, full=4, patience=99, lists=None, f=1.):
         g = ~ok & (En < 2.7); A, T = A.astype(float), T.astype(float); A[g] = An[g][:, :K]; T[g] = An[g][:, K:]; u = ok | g
         if u.sum() < 3: break
         o = sharpen(update(o, Xs[u], A[u], T[u]), Xs[u], A[u], T[u])
+        if large(o): break
     return best
 def prune(o, X, alt, n, tries=10):
     """leave out axes, or single directions of them, while that saves bytes"""
