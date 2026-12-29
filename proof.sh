@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Render sample sheets, light to black.  usage: proof.sh [ORIGINALS=1 for the original fonts, into work/]
+# Render sample sheets, light to black, and the README's pictures of parts.  usage: proof.sh [ORIGINALS=1 for the original fonts, into work/]
 set -euo pipefail
 cd "$(dirname "$0")"
 hb_view="${HARFBUZZ:-$HOME/harfbuzz}/build/util/hb-view"
@@ -19,3 +19,4 @@ for family in Sans Serif; do
     magick "${sheets[@]}" -background '#FCFAF6' -append "$out/$family.png"
     rm "${sheets[@]}"
 done
+[[ -n "${ORIGINALS:-}" ]] || PYTHONPATH="${FONTTOOLS:-$HOME/fonttools}/Lib" python3 tools/figures.py fonts "$out"

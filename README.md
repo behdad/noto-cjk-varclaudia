@@ -3,7 +3,7 @@
 Compact versions of the variable [Noto Sans CJK and Noto Serif CJK](https://github.com/notofonts/noto-cjk)
 fonts, built with the `VARC` (variable composites) table of ISO/IEC 14496-22:2026.
 
-The original fonts store every kanji as a full outline. These store shared parts, radicals such as 氵 or 木, pairs of
+The original fonts store every kanji as a full outline. These store shared parts, radicals such as 亻 or 口, pairs of
 strokes and single strokes: 2,213 in Sans and 2,533 in Serif. Each kanji is described as adjusted parts placed next to
 each other, on average 8.42 in Sans and 9.57 in Serif. What several kanji have in common is stored once.
 
@@ -96,6 +96,21 @@ into classes, and shaped the conversion around these two fonts instead of keepin
 So the fonts are the deliverable, and the scripts are the scratchpad they were made on.
 
 ## How it works
+
+A kanji is a list of parts, each with a position and with values for the axes that deform it:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="proofs/parts-dark.svg">
+  <img alt="The kanji 江 in Sans and 好 in Serif, taken apart: each part as it is stored and as the kanji adjusts it, and all of them together" src="proofs/parts.svg">
+</picture>
+
+The same part takes a different shape in each kanji that uses it. The parts are chosen to save bytes, so many are not
+what a reader would call a component:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="proofs/reuse-dark.svg">
+  <img alt="One part of Sans in 見, 算, 顔, 頭, 想, 買 and 員, and one part of Serif in 月, 門, 前, 角, 姉, 用 and 期" src="proofs/reuse.svg">
+</picture>
 
 `build.sh` runs these steps; each script starts with a description of its arguments.
 
@@ -349,8 +364,8 @@ processor they run on, and the libraries behind NumPy and SciPy choose their cod
 rounded differently in the last digits. That is enough to tip the choice between two parts that cost almost the same,
 and with it the size of the fonts. Such fonts have to pass the same checks: no point is off by more than 2 units.
 
-`./proof.sh` renders the samples above (it also needs ImageMagick), and `./package.sh` repeats the checks and stages
-the release files in `dist/` (it also needs the Python module `brotli`).
+`./proof.sh` renders the samples and the pictures of parts above (it also needs ImageMagick), and `./package.sh`
+repeats the checks and stages the release files in `dist/` (it also needs the Python module `brotli`).
 
 ## Data
 
