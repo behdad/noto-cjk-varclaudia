@@ -173,6 +173,8 @@ if __name__ == "__main__":
         records[g] = use; stat["composite"] += 1; stat["with leftovers"] += bool(rest); stat["refs"] += len(use)
         for u in use:
             if u[0] != "own" and u[0][0] != "group": gid(u[0])
+    # the parts that most references name come first.  VARC takes two bytes for each of their glyph IDs in any case, but with few different first bytes WOFF2 gets smaller
+    n = collections.Counter(u[0] for r in [*records.values(), *groups] for u in r); keys = sorted(gids, key=lambda k: -n[k]); old = [gids[k] for k in keys]; comps = [comps[i - NG] for i in old]; outline[NG:] = [outline[i] for i in old]; gids = {k: NG + i for i, k in enumerate(keys)}
     if not TTF: n = collections.Counter(u[1] for pl in PL["uses"].values() for u in pl); comps = RG.fit(comps, [n[k] for k in gids])
     if not TTF: a = [i for i, c in enumerate(comps) if type(c) is tuple]; b = pooled(part, [comps[i] for i in a]); [comps.__setitem__(i, c) for i, c in zip(a, b)]
     log("glyphs", dict(stat), "hidden glyphs", len(comps), *(() if TTF else ("bytes", sum(map(len, comps)))))
