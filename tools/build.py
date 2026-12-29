@@ -2,7 +2,7 @@
 usage: build.py ORIGINAL.otf GLYPHS.pkl PLAN.pkl OUT MAP [speed] [iup] [cubic] [nest=NEST.pkl]
 MAP receives the new glyph ID of every original glyph, as native uint32s, for the checkers.
 speed: compile with fontTools' OPTIMIZE_FONT_SPEED, which writes one run of axis values per component.
-iup: leave out GVAR deltas that follow from their neighbours: 1-2% smaller, but 22-40% slower to draw.
+iup: leave out GVAR deltas that follow from their neighbours: 1-2% smaller, but 31-54% slower to draw.
 cubic: use no quadratic curves in GLYF.
 nest: move the groups of references that nest.py found into hidden composites.
 

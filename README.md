@@ -185,41 +185,62 @@ renderers and both formats: a reference counts for 1.5 bytes more, and 1,000 num
 
 ## `CFF2` or `GLYF`
 
-A part has up to 16 axes, each in two directions, alone and combined with the weight. Parts with axes have 38 variation
-regions on average in Sans and 40 in Serif. The parts that are used most have more, so a part drawn for a glyph has 52
-in Sans and 53 in Serif. The glyph sets only some of the axes, on average 7.3 per part in Sans and 7.6 in Serif.
+The TTFs draw about twice as fast, because a renderer can skip the deltas that a glyph doesn't need. The OTFs are 0.9 MB
+smaller: the TTFs take 9% more in Sans and 7% more in Serif.
 
-- In `CFF2`, a glyph lists the deltas of all regions before each `blend` operator, so a renderer has to read them all,
-  even those multiplied by zero. Drawing all Sans glyphs means reading 519 million numbers, 24 times as many as the 22
-  million in the original; about 69% of them have no effect.
-- In `GVAR`, each region's deltas are a separate block with a known size, so a renderer skips the ones it doesn't need.
-- `CFF2` is smaller, by 0.9 MB (9%) for Sans and 0.9 MB (7%) for Serif: each region costs 4 bytes per glyph in `GVAR`,
-  points take a flag byte in `GLYF`, and there are two offset tables instead of one.
+A part has up to 16 axes, each in two directions, alone and combined with the weight, and so it has deltas for many
+variation regions. A glyph sets only some of the axes:
 
-Other findings:
+| Average | Sans | Serif |
+|---|---:|---:|
+| Regions of a part that has axes | 38 | 40 |
+| Regions of a part drawn for a glyph (the parts used most have more) | 52 | 53 |
+| Axes that the glyph sets for it | 7.3 | 7.6 |
 
-- `GLYF` can mix cubic and quadratic curves. `tools/quad.py` replaces a cubic by one quadratic wherever all uses stay
-  within the limits: 2 units, or 1 for outlines that are not split into parts. It fits the control point to the error
-  that is left in each use. This saves 0.3% for Sans and 1.4% for Serif, at the same speed. In the parts, 14% and 42% of
-  the cubics qualify. Limits of 2.5 or 3 units would drop only 1–6% more of the parts' data.
-- Each part lists only the regions it uses, and `tools/build.py` merges similar lists where that saves bytes. This also
-  keeps the variation store of the OTFs below 65,535 bytes. The standard allows larger ones, but older tools don't.
-  Tighter lists would not help `CFF2` much. Of its deltas, 13% (Sans) and 26% (Serif) are zero, but one list per contour
-  would save less than 0.3% of them, because nearly every region moves every contour, and the lists would take more
-  bytes than that. Even one list per number would change the size of these deltas by only +3% (Sans) and −1.5% (Serif),
-  counting 3 bytes to select each list but not the lists themselves, and save 14% and 27% of the numbers read. The rest
-  of the waste is in axes that a glyph leaves at zero, which only skipping can avoid.
-- Leaving out `GVAR` deltas that can be interpolated from their neighbours saves 1.7% for Sans and 0.7% for Serif (1.1%
-  and nothing in WOFF2), but makes drawing 31–54% slower. The fonts contain all deltas; `iup` as an argument of
-  `tools/build.py` makes the smaller version.
-- fontTools' `OPTIMIZE_FONT_SPEED` makes the OTFs 4% larger and changes the drawing time by at most 1.0%. It is off.
-- Chinese regional forms take two steps in `GSUB`. China, Taiwan and Hong Kong share lookups from the Japanese glyph to
-  a regional form, and each has a lookup of its own for its exceptions. With the glyphs of the two steps next to each
-  other, `GSUB` and `GPOS` together take less than half the space they take in the original. Text in Chinese and Korean
-  takes a little longer to shape ([details](#speed)).
-- The TTFs keep `VORG`, which HarfBuzz, skrifa and Chromium use for TrueType outlines too, although the standard says to
-  ignore it there. Chromium needs it to place kanji in vertical text, because `GLYF` has no bounding box for a glyph
-  made of parts.
+- `CFF2` lists the deltas of all regions before each `blend` operator, so a renderer has to read them all, even those
+  multiplied by zero. For all Sans glyphs, that is 519 million numbers, 24 times as many as the 22 million in the
+  original. About 69% of them have no effect.
+- `GVAR` stores the deltas of each region as a block with a known size, so a renderer skips the ones it doesn't need.
+- The TTFs are larger because each region costs 4 bytes per glyph in `GVAR`, points take a flag byte in `GLYF`, and
+  there are two offset tables instead of one.
+
+### Choices for the OTFs
+
+Each part lists only the regions it uses, and `tools/build.py` merges similar lists where that saves bytes. This also
+keeps the variation store below 65,535 bytes. The standard allows larger ones, but older tools don't.
+
+Shorter lists would not help much, although 13% of the deltas in Sans and 26% in Serif are zero:
+
+- One list per contour would save less than 0.3% of the deltas, because nearly every region moves every contour. The
+  lists would take more bytes than that.
+- One list per number would save 14% and 27% of the numbers read, but hardly any bytes: the deltas would take 3% more in
+  Sans and 1.5% less in Serif. This counts 3 bytes to select each list, but not the lists themselves.
+
+The rest of the waste is in axes that a glyph leaves at zero, which only skipping can avoid.
+
+fontTools' `OPTIMIZE_FONT_SPEED` is off. It makes the OTFs 4% larger and changes the drawing time by at most 1.0%.
+
+### Choices for the TTFs
+
+`GLYF` can mix cubic and quadratic curves. `tools/quad.py` replaces a cubic by one quadratic wherever all uses stay
+within the limits: 2 units, or 1 for outlines that are not split into parts. It fits the control point to the error that
+is left in each use. In the parts, 14% of the cubics qualify in Sans and 42% in Serif. This saves 0.3% and 1.4%, at the
+same speed. Limits of 2.5 or 3 units would drop only 1–6% more of the parts' data.
+
+The fonts contain all deltas of `GVAR`. Leaving out those that can be interpolated from their neighbours saves 1.7% in
+Sans and 0.7% in Serif (1.1% and nothing in WOFF2), but makes drawing 31–54% slower. `iup` as an argument of
+`tools/build.py` makes this smaller version.
+
+## Regional forms and vertical text
+
+Chinese regional forms take two steps in `GSUB`. China, Taiwan and Hong Kong share lookups from the Japanese glyph to a
+regional form, and each has a lookup of its own for its exceptions. With the glyphs of the two steps next to each other,
+`GSUB` and `GPOS` together take less than half the space they take in the original. Text in Chinese and Korean takes a
+little longer to shape ([details](#speed)).
+
+The TTFs keep `VORG`, although the standard says to ignore it for TrueType outlines. HarfBuzz, skrifa and Chromium use
+it there, too. Chromium needs it to place kanji in vertical text, because `GLYF` has no bounding box for a glyph made of
+parts.
 
 ## Speed
 
